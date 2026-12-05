@@ -103,11 +103,8 @@ class DataManager: ObservableObject {
             // Use UnifiedPortfolioManager for price refresh
             await portfolioManager.refreshAllPrices()
             
-            // Step 2: Refresh AI predictions
-            try await refreshPredictions()
-            
-            // Step 3: Update portfolio analysis
-            try await refreshPortfolioAnalysis()
+            // Steps 2 and 3: AI predictions and portfolio analysis, only when the cost policy allows
+            try await refreshAIIfDue()
             
             // Step 4: Cache everything
             saveToCache()
@@ -139,18 +136,9 @@ class DataManager: ObservableObject {
             // Fast price refresh first
             await portfolioManager.refreshAllPrices()
             
-            // Only refresh predictions for stocks that don't have recent data
-            let symbolsNeedingRefresh = portfolio.compactMap { stock in
-                let hasRecentPrediction = predictions[stock.symbol] != nil
-                return hasRecentPrediction ? nil : stock.symbol
-            }
-            
-            if !symbolsNeedingRefresh.isEmpty {
-                try await refreshPredictions(for: symbolsNeedingRefresh)
-            }
-            
-            // Always update portfolio analysis since composition changed
-            try await refreshPortfolioAnalysis()
+            // New holdings have never been analysed, so the policy treats them as due;
+            // the rest reuse their saved result.
+            try await refreshAIIfDue()
             
             saveToCache()
             lastUpdateTime = Date()
@@ -188,9 +176,42 @@ class DataManager: ObservableObject {
     
     // MARK: - Private Refresh Methods
     
-    private func refreshQuotes(for symbols: [String]? = nil) async {
-        // Quotes are now handled by UnifiedPortfolioManager
-        // This method kept for compatibility
+    /// Runs the paid AI requests only for what the cost policy says is due.
+    ///
+    /// Price refreshes used to trigger one AI request per holding plus one for the
+    /// portfolio every time. Prices are free to refresh often; AI analysis is billed
+    /// to the user's key and barely changes within a day.
+    private func refreshAIIfDue() async throws {
+        let symbols = portfolio.map { $0.symbol }
+        guard !symbols.isEmpty,
+              SecureConfigurationManager.shared.isAPIKeyValid(for: .deepSeek) else { return }
+
+        let policy = AICostPolicy.shared
+        let dueSymbols = symbols.filter { policy.isDue("prediction.\($0)") }
+        policy.recordAvoided(calls: symbols.count - dueSymbols.count)
+
+        var firstError: Error?
+        if !dueSymbols.isEmpty {
+            do {
+                try await refreshPredictions(for: dueSymbols)
+            } catch {
+                firstError = error
+            }
+            // Only successful results count as "run"; a failed symbol is retried next time.
+            for symbol in dueSymbols where predictions[symbol] != nil {
+                policy.recordRun("prediction.\(symbol)")
+            }
+        }
+
+        let analysisKey = "analysis." + AICostPolicy.signature(symbols: symbols)
+        if policy.isDue(analysisKey) {
+            try await refreshPortfolioAnalysis()
+            policy.recordRun(analysisKey)
+        } else {
+            policy.recordAvoided()
+        }
+
+        if let firstError { throw firstError }
     }
     
     private func refreshPredictions(for symbols: [String]? = nil) async throws {

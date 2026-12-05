@@ -36,6 +36,7 @@ struct EnhancedAIInsightsTab: View {
     // State to track if initial load has completed
     @State private var hasInitiallyLoaded = false
     @State private var isViewVisible = false
+    @State private var lastAvoidedCount: Date?
     
     // AI Provider Selection States
     @State private var selectedProvider: AIProvider?
@@ -655,29 +656,76 @@ struct EnhancedAIInsightsTab: View {
             providerStockInsights.removeValue(forKey: provider)
             providerMarketingBriefings.removeValue(forKey: provider)
             providerLastRefreshTimes.removeValue(forKey: provider)
+            AIInsightSnapshotStore.clear(provider: provider)
+        } else if !shouldRefreshProvider(provider) {
+            // Automatic refreshes follow the AI cost policy; only a manual refresh always runs.
+            return
         }
         
         await generateAIInsights(for: provider)
     }
+
+    // MARK: - AI cost control
+
+    /// Policy key for "this provider's analysis of these holdings".
+    private func insightKey(for provider: AIProvider) -> String {
+        "aitab.\(provider.rawValue)." + AICostPolicy.signature(symbols: getPortfolioSymbols())
+    }
+
+    /// After a relaunch the tab starts empty; bring back the saved result for the same holdings.
+    private func restoreSavedInsights(for provider: AIProvider) {
+        guard providerTodaySummaries[provider] == nil,
+              providerStockInsights[provider]?.isEmpty ?? true,
+              let snapshot = AIInsightSnapshotStore.load(
+                provider: provider,
+                signature: AICostPolicy.signature(symbols: getPortfolioSymbols())
+              ) else { return }
+        providerSummaries[provider] = snapshot.summaryText
+        providerTodaySummaries[provider] = snapshot.todaySummary
+        providerStockInsights[provider] = snapshot.stockInsights
+        providerMarketingBriefings[provider] = snapshot.briefing
+        providerLastRefreshTimes[provider] = snapshot.refreshedAt
+    }
+
+    private func saveInsights(for provider: AIProvider, symbols: [String]) {
+        let insights = providerStockInsights[provider] ?? [:]
+        guard providerTodaySummaries[provider] != nil || !insights.isEmpty else { return }
+        AIInsightSnapshotStore.save(
+            AIInsightSnapshot(
+                signature: AICostPolicy.signature(symbols: symbols),
+                refreshedAt: Date(),
+                summaryText: providerSummaries[provider],
+                todaySummary: providerTodaySummaries[provider],
+                stockInsights: insights,
+                briefing: providerMarketingBriefings[provider]
+            ),
+            provider: provider
+        )
+        // One request per holding, plus the portfolio summary and the briefing.
+        AICostPolicy.shared.recordRun(insightKey(for: provider), calls: symbols.count + 2)
+    }
     
     /// Check if provider data should be refreshed
     private func shouldRefreshProvider(_ provider: AIProvider) -> Bool {
-        // Always refresh if no data exists
-        guard let lastRefresh = providerLastRefreshTimes[provider],
-              providerTodaySummaries[provider] != nil else {
-            print("📊 [Should Refresh] No data exists for \(provider.displayName)")
-            return true
+        restoreSavedInsights(for: provider)
+        let policy = AICostPolicy.shared
+        let hasData = providerTodaySummaries[provider] != nil
+            || !(providerStockInsights[provider]?.isEmpty ?? true)
+
+        // Nothing to show yet: run once, unless the user chose manual-only.
+        guard hasData else { return policy.interval != .manual }
+
+        if policy.isDue(insightKey(for: provider)) { return true }
+
+        // The old rule re-ran the analysis whenever the data was over five minutes old.
+        // Count what that would have cost, at most once per five minutes.
+        if let lastRefresh = providerLastRefreshTimes[provider],
+           Date().timeIntervalSince(lastRefresh) > 300,
+           Date().timeIntervalSince(lastAvoidedCount ?? .distantPast) > 300 {
+            lastAvoidedCount = Date()
+            policy.recordAvoided(calls: getPortfolioSymbols().count + 2)
         }
-        
-        // Refresh if data is older than 5 minutes
-        let cacheExpirationInterval: TimeInterval = 5 * 60 // 5 minutes
-        let isStale = Date().timeIntervalSince(lastRefresh) > cacheExpirationInterval
-        
-        if isStale {
-            print("📊 [Should Refresh] Data is stale (last refresh: \(lastRefresh.formatted(.relative(presentation: .named))))")
-        }
-        
-        return isStale
+        return false
     }
     
     private var masterRefreshButton: some View {
@@ -843,6 +891,7 @@ struct EnhancedAIInsightsTab: View {
         
         providerLoadingStates[provider] = false
         providerLastRefreshTimes[provider] = Date()
+        saveInsights(for: provider, symbols: symbols)
         summaryLastUpdate = Date()
         stockInsightsLastUpdate = Date()
         
@@ -1108,7 +1157,7 @@ struct MetricExplanationSheet: View {
 
 // MARK: - Data Models
 
-struct TodayAISummary {
+struct TodayAISummary: Codable {
     let confidenceProfitScore: Double
     let marketRisk: Double
     let timestamp: Date
@@ -1116,7 +1165,7 @@ struct TodayAISummary {
     var riskTrend: TrendDirection = .neutral
 }
 
-struct AIStockInsight {
+struct AIStockInsight: Codable {
     let symbol: String
     let aiMarketSignalScore: Double
     let profitLikelihood: Double
@@ -1126,7 +1175,7 @@ struct AIStockInsight {
     let timestamp: Date
 }
 
-enum TrendDirection: CaseIterable {
+enum TrendDirection: String, CaseIterable, Codable {
     case up, neutral, down
     var icon: String {
         switch self {
