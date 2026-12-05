@@ -154,7 +154,7 @@ struct EnhancedAIInsightsTab: View {
             }
             .padding(AppDesignSystem.Spacing.lg)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(TaskinTheme.background)
     }
     
     private var headerSection: some View {
@@ -233,7 +233,7 @@ struct EnhancedAIInsightsTab: View {
             .buttonStyle(.borderedProminent)
         }
         .padding(AppDesignSystem.Spacing.md)
-        .background(.regularMaterial)
+        .background(TaskinTheme.surface)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: AppDesignSystem.CornerRadius.md))
         .frame(maxWidth: .infinity)
     }
@@ -246,7 +246,7 @@ struct EnhancedAIInsightsTab: View {
                 title: "Today AI Summary",
                 subtitle: (selectedProvider != nil && providerTodaySummaries[selectedProvider!] != nil) ? "Powered by \(selectedProvider!.displayName)" : nil,
                 icon: selectedProvider?.iconName ?? "brain.head.profile",
-                iconColor: selectedProvider?.primaryColor ?? .blue,
+                iconColor: selectedProvider?.primaryColor ?? TaskinTheme.primary,
                 lastUpdate: summaryLastUpdate,
                 isLoading: isSummaryLoading || (selectedProvider.map { providerLoadingStates[$0] ?? false } ?? false)
             )
@@ -254,7 +254,7 @@ struct EnhancedAIInsightsTab: View {
             if isSummaryLoading || (selectedProvider.map { providerLoadingStates[$0] ?? false } ?? false) {
                 LoadingView(message: "Analyzing portfolio...")
                     .padding(AppDesignSystem.Spacing.md)
-                    .background(.regularMaterial)
+                    .background(TaskinTheme.surface)
                     .cornerRadius(AppDesignSystem.CornerRadius.md)
             } else if let selectedProvider = selectedProvider, let providerSummary = providerTodaySummaries[selectedProvider] {
                 VStack(alignment: .leading, spacing: AppDesignSystem.Spacing.md) {
@@ -274,7 +274,7 @@ struct EnhancedAIInsightsTab: View {
                              "Tap the refresh button to generate today's AI summary."
                 )
                 .padding(AppDesignSystem.Spacing.md)
-                .background(.regularMaterial)
+                .background(TaskinTheme.surface)
                 .cornerRadius(AppDesignSystem.CornerRadius.md)
             }
         }
@@ -386,7 +386,7 @@ struct EnhancedAIInsightsTab: View {
                 } else if isStockInsightsLoading || (selectedProvider.map { providerLoadingStates[$0] ?? false } ?? false) {
                     LoadingView(message: "Analyzing individual stocks...")
                         .padding(AppDesignSystem.Spacing.md)
-                        .background(.regularMaterial)
+                        .background(TaskinTheme.surface)
                         .cornerRadius(AppDesignSystem.CornerRadius.md)
                 } else {
                     EmptyStateView(
@@ -397,7 +397,7 @@ struct EnhancedAIInsightsTab: View {
                                  "Tap the refresh button to generate AI insights for each stock."
                     )
                     .padding(AppDesignSystem.Spacing.md)
-                    .background(.regularMaterial)
+                    .background(TaskinTheme.surface)
                     .cornerRadius(AppDesignSystem.CornerRadius.md)
                 }
             }
@@ -414,7 +414,7 @@ struct EnhancedAIInsightsTab: View {
         .foregroundStyle(.secondary)
         .padding(.vertical, AppDesignSystem.Spacing.sm)
         .padding(.horizontal, AppDesignSystem.Spacing.md)
-        .background(.regularMaterial)
+        .background(TaskinTheme.surface)
         .cornerRadius(AppDesignSystem.CornerRadius.sm)
         .glassEffect(.regular, in: .rect(cornerRadius: AppDesignSystem.CornerRadius.sm))
     }
@@ -448,7 +448,7 @@ struct EnhancedAIInsightsTab: View {
                         .cornerRadius(AppDesignSystem.CornerRadius.sm)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(sortColumn == column ? .blue : .secondary)
+                    .foregroundStyle(sortColumn == column ? TaskinTheme.primary : .secondary)
                 }
             }
         }
@@ -532,7 +532,7 @@ struct EnhancedAIInsightsTab: View {
                 } else if marketingBriefingManager.isLoading || (selectedProvider.map { providerLoadingStates[$0] ?? false } ?? false) {
                     LoadingView(message: "Generating market briefing...")
                         .padding(AppDesignSystem.Spacing.md)
-                        .background(.regularMaterial)
+                        .background(TaskinTheme.surface)
                         .cornerRadius(AppDesignSystem.CornerRadius.md)
                 } else if let error = marketingBriefingManager.lastError {
                     ErrorStateView(error: error)
@@ -543,7 +543,7 @@ struct EnhancedAIInsightsTab: View {
                         message: marketingBriefingEmptyMessage
                     )
                     .padding(AppDesignSystem.Spacing.md)
-                    .background(.regularMaterial)
+                    .background(TaskinTheme.surface)
                     .cornerRadius(AppDesignSystem.CornerRadius.md)
                 }
             }
@@ -759,7 +759,7 @@ struct EnhancedAIInsightsTab: View {
                         .font(.title3)
                 }
             }
-            .background(.regularMaterial)
+            .background(TaskinTheme.surface)
             .clipShape(Circle())
             .foregroundStyle(.primary)
             .frame(width: 32, height: 32)
@@ -1076,17 +1076,17 @@ struct EnhancedAIInsightsTab: View {
     
     private func confidenceColor(_ score: Double) -> Color {
         switch score {
-        case 71...: .green
+        case 71...: TaskinTheme.success
         case 41...70: .orange
-        default: .red
+        default: TaskinTheme.error
         }
     }
     
     private func riskColorForPercentage(_ risk: Double) -> Color {
         switch risk {
-        case 0...40: .green
+        case 0...40: TaskinTheme.success
         case 41...70: .orange
-        default: .red
+        default: TaskinTheme.error
         }
     }
     
@@ -1100,7 +1100,7 @@ struct EnhancedAIInsightsTab: View {
     
     private func gainPotentialColor(_ gain: Double) -> Color {
         switch gain {
-        case 3.1...: .green
+        case 3.1...: TaskinTheme.success
         case 1.1...3: .orange
         default: .gray
         }
@@ -1186,9 +1186,9 @@ enum TrendDirection: String, CaseIterable, Codable {
     }
     var color: Color {
         switch self {
-        case .up: .green
+        case .up: TaskinTheme.success
         case .neutral: .gray
-        case .down: .red
+        case .down: TaskinTheme.error
         }
     }
 }

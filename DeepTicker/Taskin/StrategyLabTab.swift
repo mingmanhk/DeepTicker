@@ -53,7 +53,7 @@ struct LabCard<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .taskinCard()
     }
 }
 
@@ -70,14 +70,16 @@ struct LabChip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(value)
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.bold).monospacedDigit())
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TaskinTheme.background, in: RoundedRectangle(cornerRadius: TaskinTheme.controlRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: TaskinTheme.controlRadius, style: .continuous).strokeBorder(TaskinTheme.border, lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 }
@@ -123,7 +125,7 @@ struct StrategyLabTab: View {
                 }
                 .padding(16)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(TaskinTheme.background)
             .navigationTitle("Strategy Lab")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -146,7 +148,7 @@ struct StrategyLabTab: View {
     private var statusRow: some View {
         HStack(spacing: 8) {
             Image(systemName: store.isStale ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
-                .foregroundStyle(store.isStale ? Color.orange : Color.green)
+                .foregroundStyle(store.isStale ? Color.orange : TaskinTheme.success)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Paper trading with virtual money")
                     .font(.subheadline.weight(.medium))
@@ -188,7 +190,7 @@ struct StrategyLabTab: View {
                     Spacer(minLength: 0)
                 }
             }
-            Text("Matched on this device. Your holdings are never sent to Taskin.")
+            Text("Matched on this device, not on Taskin's servers.")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }

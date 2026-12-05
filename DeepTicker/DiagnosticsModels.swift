@@ -18,8 +18,8 @@ public enum DiagnosticsProvider: String, CaseIterable, Identifiable, Sendable, C
         case .deepSeek: return .indigo
         case .qwen: return .orange
         case .openRouter: return .teal
-        case .yahoo: return .blue
-        case .alpha: return .green
+        case .yahoo: return TaskinTheme.primary
+        case .alpha: return TaskinTheme.success
         case .other: return .gray
         }
     }

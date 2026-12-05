@@ -148,7 +148,7 @@ struct DebugSettingsView: View {
             } label: {
                 Label("Reset Filters", systemImage: "arrow.uturn.backward")
             }
-            .foregroundStyle(.blue)
+            .foregroundStyle(TaskinTheme.primary)
         }
     }
 
@@ -210,7 +210,7 @@ struct DebugSettingsView: View {
             } label: {
                 Label("Reset Retention", systemImage: "arrow.counterclockwise")
             }
-            .foregroundStyle(.blue)
+            .foregroundStyle(TaskinTheme.primary)
         }
     }
 
@@ -235,7 +235,7 @@ struct DebugSettingsView: View {
                 } label: {
                     Label("Export + Clear", systemImage: "square.and.arrow.up.on.square")
                 }
-                .tint(.blue)
+                .tint(TaskinTheme.primary)
                 .alert("Export logs and clear?", isPresented: $showExportClearAlert) {
                     Button("Cancel", role: .cancel) {}
                     Button("Export & Clear", role: .destructive) {
@@ -260,7 +260,7 @@ struct DebugSettingsView: View {
                 } label: {
                     Label("Share + Clear", systemImage: "square.and.arrow.up.circle")
                 }
-                .tint(.blue)
+                .tint(TaskinTheme.primary)
                 .alert("Share logs and clear?", isPresented: $showShareClearAlert) {
                     Button("Cancel", role: .cancel) {}
                     Button("Share & Clear", role: .destructive) {
@@ -438,8 +438,8 @@ struct StatusPill: View {
     var body: some View {
         let color: Color = {
             switch status {
-            case .success: return .green
-            case .error: return .red
+            case .success: return TaskinTheme.success
+            case .error: return TaskinTheme.error
             case .pending: return .gray
             }
         }()

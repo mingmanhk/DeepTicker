@@ -6,45 +6,45 @@ struct AppDesignSystem {
     
     // MARK: - Typography
     struct Typography {
-        static let largeTitle = Font.system(.largeTitle, design: .rounded, weight: .bold)
-        static let title1 = Font.system(.title, design: .rounded, weight: .bold)
-        static let title2 = Font.system(.title2, design: .rounded, weight: .semibold)
-        static let title3 = Font.system(.title3, design: .rounded, weight: .semibold)
-        static let headline = Font.system(.headline, design: .rounded, weight: .semibold)
-        static let body = Font.system(.body, design: .rounded)
-        static let callout = Font.system(.callout, design: .rounded)
-        static let subheadline = Font.system(.subheadline, design: .rounded)
-        static let footnote = Font.system(.footnote, design: .rounded)
-        static let caption1 = Font.system(.caption, design: .rounded)
-        static let caption2 = Font.system(.caption2, design: .rounded)
+        static let largeTitle = Font.system(.largeTitle, design: .default, weight: .bold)
+        static let title1 = Font.system(.title, design: .default, weight: .bold)
+        static let title2 = Font.system(.title2, design: .default, weight: .semibold)
+        static let title3 = Font.system(.title3, design: .default, weight: .semibold)
+        static let headline = Font.system(.headline, design: .default, weight: .semibold)
+        static let body = Font.system(.body, design: .default)
+        static let callout = Font.system(.callout, design: .default)
+        static let subheadline = Font.system(.subheadline, design: .default)
+        static let footnote = Font.system(.footnote, design: .default)
+        static let caption1 = Font.system(.caption, design: .default)
+        static let caption2 = Font.system(.caption2, design: .default)
         
         // Brand specific
-        static let brandTitle = Font.system(size: 32, weight: .bold, design: .rounded)
-        static let sectionHeader = Font.system(.headline, design: .rounded, weight: .medium)
+        static let brandTitle = Font.system(size: 32, weight: .bold, design: .default)
+        static let sectionHeader = Font.system(.headline, design: .default, weight: .medium)
     }
     
     // MARK: - Colors
     struct Colors {
-        static let primary = Color.accentColor
-        static let secondary = Color.secondary
+        static let primary = TaskinTheme.primary
+        static let secondary = TaskinTheme.textMuted
         static let tertiary = Color(.tertiaryLabel)
         
         // Financial colors
-        static let profit = Color.green
-        static let loss = Color.red
-        static let neutral = Color.secondary
+        static let profit = TaskinTheme.success
+        static let loss = TaskinTheme.error
+        static let neutral = TaskinTheme.textMuted
         
         // Background materials
-        static let cardBackground = Color(.systemBackground)
-        static let sectionBackground = Color(.secondarySystemBackground)
+        static let cardBackground = TaskinTheme.surface
+        static let sectionBackground = TaskinTheme.background
         static let surfaceBackground = Material.thin
         static let elevatedBackground = Material.regular
         
         // Status colors
-        static let success = Color.green
-        static let warning = Color.orange
-        static let error = Color.red
-        static let info = Color.blue
+        static let success = TaskinTheme.success
+        static let warning = TaskinTheme.warning
+        static let error = TaskinTheme.error
+        static let info = TaskinTheme.info
     }
     
     // MARK: - Spacing

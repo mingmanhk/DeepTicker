@@ -502,9 +502,9 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
     
     var primaryColor: SwiftUI.Color {
         switch self {
-        case .deepSeek: return .blue
+        case .deepSeek: return TaskinTheme.primary
         case .openRouter: return .purple
-        case .openAI: return .green
+        case .openAI: return TaskinTheme.success
         case .qwen: return .orange
         }
     }

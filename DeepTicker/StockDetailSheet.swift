@@ -62,7 +62,7 @@ struct StockDetailSheet: View {
             HStack {
                 VStack(alignment: .leading) {
                     Text("$\(stock.currentPrice, specifier: "%.2f")")
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .font(.system(size: 32, weight: .bold, design: .default))
                         .foregroundStyle(.primary)
                     
                     let dailyChange = stock.currentPrice - stock.previousClose
@@ -81,14 +81,14 @@ struct StockDetailSheet: View {
                             .font(.subheadline)
                             .fontWeight(.medium)
                     }
-                    .foregroundStyle(dailyChange >= 0 ? .green : .red)
+                    .foregroundStyle(dailyChange >= 0 ? TaskinTheme.success : TaskinTheme.error)
                 }
                 
                 Spacer()
             }
         }
         .padding()
-        .background(.regularMaterial)
+        .background(TaskinTheme.surface)
         .cornerRadius(12)
     }
     
@@ -121,7 +121,7 @@ struct StockDetailSheet: View {
             }
         }
         .padding()
-        .background(.regularMaterial)
+        .background(TaskinTheme.surface)
         .cornerRadius(12)
     }
     
@@ -150,7 +150,7 @@ struct StockDetailSheet: View {
                     Spacer()
                     Text("$\(dailyChange, specifier: "%.2f")")
                         .fontWeight(.semibold)
-                        .foregroundStyle(dailyChange >= 0 ? .green : .red)
+                        .foregroundStyle(dailyChange >= 0 ? TaskinTheme.success : TaskinTheme.error)
                 }
                 
                 let dailyChangePercent = stock.previousClose > 0 ? (dailyChange / stock.previousClose) * 100 : 0
@@ -160,12 +160,12 @@ struct StockDetailSheet: View {
                     Spacer()
                     Text("\(dailyChangePercent, specifier: "%.2f")%")
                         .fontWeight(.semibold)
-                        .foregroundStyle(dailyChange >= 0 ? .green : .red)
+                        .foregroundStyle(dailyChange >= 0 ? TaskinTheme.success : TaskinTheme.error)
                 }
             }
         }
         .padding()
-        .background(.regularMaterial)
+        .background(TaskinTheme.surface)
         .cornerRadius(12)
     }
 }

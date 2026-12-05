@@ -22,7 +22,7 @@ struct TaskinInfoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("The Strategy Lab tab and the market brief come from taskin.app. They are free, need no API key, and DeepTicker never sends your holdings there.")
+            Text("The Strategy Lab tab and the market brief come from taskin.app. They are free and need no API key. Without a market-data key of your own, prices also come from Taskin: the app sends your ticker symbols (never quantities or costs) and gets back the latest daily close.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

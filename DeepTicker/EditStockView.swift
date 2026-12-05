@@ -57,7 +57,7 @@ struct EditStockView: View {
                         Spacer()
                         Text(String(format: "$%.2f", stock.totalValue))
                             .fontWeight(.semibold)
-                            .foregroundColor(.green)
+                            .foregroundColor(TaskinTheme.success)
                     }
                 }
                 
@@ -109,10 +109,10 @@ struct EditStockView: View {
                                 VStack(alignment: .trailing, spacing: 2) {
                                     Text(String(format: "$%.2f", gain))
                                         .fontWeight(.semibold)
-                                        .foregroundColor(gain >= 0 ? .green : .red)
+                                        .foregroundColor(gain >= 0 ? TaskinTheme.success : TaskinTheme.error)
                                     Text(String(format: "(%.1f%%)", gainPercent))
                                         .font(.caption)
-                                        .foregroundColor(gain >= 0 ? .green : .red)
+                                        .foregroundColor(gain >= 0 ? TaskinTheme.success : TaskinTheme.error)
                                 }
                             }
                         }
@@ -129,7 +129,7 @@ struct EditStockView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.blue)
+                        .background(TaskinTheme.primary)
                         .cornerRadius(10)
                     }
                     .listRowBackground(Color.clear)
@@ -145,7 +145,7 @@ struct EditStockView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.red)
+                        .background(TaskinTheme.error)
                         .cornerRadius(10)
                     }
                     .listRowBackground(Color.clear)

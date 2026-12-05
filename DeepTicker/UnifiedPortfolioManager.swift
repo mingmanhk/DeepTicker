@@ -156,6 +156,10 @@ final class UnifiedPortfolioManager: ObservableObject {
     func refreshAllPrices() async {
         guard !isRefreshing else { return }
         isRefreshing = true
+
+        // One request primes Taskin's closing prices for every holding, so the
+        // per-symbol lookups below are answered from memory instead of one request each.
+        _ = await TaskinQuoteSource.shared.quotes(for: items.map(\.symbol))
         
         await withTaskGroup(of: (UUID, Double?, Double?).self) { group in
             for item in items {

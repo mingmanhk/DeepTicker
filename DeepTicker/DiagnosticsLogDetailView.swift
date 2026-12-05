@@ -49,8 +49,8 @@ struct DiagnosticsLogDetailView: View {
     private var statusPill: some View {
         let color: Color = {
             switch entry.status {
-            case .success: return .green
-            case .error: return .red
+            case .success: return TaskinTheme.success
+            case .error: return TaskinTheme.error
             case .pending: return .gray
             }
         }()
