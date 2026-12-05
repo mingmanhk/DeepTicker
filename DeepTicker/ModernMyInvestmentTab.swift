@@ -164,6 +164,7 @@ struct ModernMyInvestmentTab: View {
                     emptyStateSection
                 } else {
                     portfolioOverviewSection
+                    PerformanceCard()
                     performanceMetricsSection
                     holdingsSection
                 }

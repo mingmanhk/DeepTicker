@@ -11,6 +11,8 @@ struct ComprehensiveSettingsView: View {
         case upgrade = "Upgrade to Pro"
         case apiKeys = "Data & API Settings"
         case aiPrompts = "AI Prompt Templates"  
+        case tracking = "Tracking & Alerts"
+        case taskin = "Taskin"
         case supportFeedback = "Support & Feedback"
         
         var id: String { rawValue }
@@ -20,6 +22,8 @@ struct ComprehensiveSettingsView: View {
             case .upgrade: return "star.circle.fill"
             case .apiKeys: return "key"
             case .aiPrompts: return "brain.head.profile"
+            case .tracking: return "bell.badge"
+            case .taskin: return "flask"
             case .supportFeedback: return "envelope"
             }
         }
@@ -29,6 +33,8 @@ struct ComprehensiveSettingsView: View {
             case .upgrade: return .yellow
             case .apiKeys: return .blue
             case .aiPrompts: return .purple
+            case .tracking: return .green
+            case .taskin: return .teal
             case .supportFeedback: return .orange
             }
         }
@@ -122,6 +128,10 @@ struct ComprehensiveSettingsView: View {
             }
         case .aiPrompts:
             return aiSettings.isPremium ? "Customize AI analysis prompts" : "Pro required for custom prompts"
+        case .tracking:
+            return "Alerts, AI spending and saved history"
+        case .taskin:
+            return "Free Strategy Lab data and more tools"
         case .supportFeedback:
             return "Get help and share your feedback"
         }
@@ -136,6 +146,12 @@ struct ComprehensiveSettingsView: View {
             apiKeysSection
         case .aiPrompts:
             aiPromptsSection
+        case .tracking:
+            NavigationLink(destination: MonitoringSettingsView()) {
+                Label("Alerts, AI spending and history", systemImage: "slider.horizontal.3")
+            }
+        case .taskin:
+            TaskinInfoView()
         case .supportFeedback:
             supportFeedbackSection
         }

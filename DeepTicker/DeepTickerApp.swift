@@ -16,6 +16,12 @@ struct DeepTickerApp: App {
                 .environmentObject(dataRefreshManager)
                 .environmentObject(cacheManager)
                 .task {
+                    // Record a daily performance point and check alerts after each price refresh.
+                    PerformanceTracker.shared.start()
+                    // Free Taskin data; served from the saved copy unless it has expired.
+                    await StrategyLabStore.shared.load()
+                }
+                .task {
                     // Initialize background refresh scheduling
                     dataRefreshManager.scheduleBackgroundRefresh()
                     
