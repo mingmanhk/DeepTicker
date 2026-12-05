@@ -14,7 +14,6 @@ struct ModernMyInvestmentTab: View {
     @State private var isRefreshing = false
     @State private var isAddingStock = false
     @State private var refreshTask: Task<Void, Never>?
-    @State private var showingAPIKeyAlert = false
     @State private var showingSettings = false
     
     // MARK: - Supporting Types
@@ -28,15 +27,6 @@ struct ModernMyInvestmentTab: View {
         }
     }
     
-    // MARK: - API Key Availability
-    private var hasAtLeastOneAPIKey: Bool {
-        // Check SecureConfigurationManager for dynamic keys
-        let hasRapid = !configManager.rapidAPIKey.isEmpty
-        let hasAlpha = !configManager.alphaVantageAPIKey.isEmpty
-        let hasYahoo = !configManager.yahooFinanceAPIKey.isEmpty
-        
-        return hasRapid || hasAlpha || hasYahoo
-    }
     
     // MARK: - Main View
     var body: some View {
@@ -54,11 +44,6 @@ struct ModernMyInvestmentTab: View {
             }
             .onDisappear {
                 refreshTask?.cancel()
-            }
-            .alert("API Keys Required", isPresented: $showingAPIKeyAlert) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text("Please add either a Yahoo Finance (RapidAPI) or Alpha Vantage API key in Settings to add stocks.")
             }
         }
         .fullScreenCover(isPresented: $showingAddStock) {
@@ -99,15 +84,7 @@ struct ModernMyInvestmentTab: View {
     
     // MARK: - View Components
     private var backgroundGradient: some View {
-        LinearGradient(
-            colors: [
-                Color(.systemBackground),
-                Color(.systemBackground).opacity(0.8),
-                Color(.systemGroupedBackground)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        TaskinTheme.background
         .ignoresSafeArea()
     }
     
@@ -144,11 +121,7 @@ struct ModernMyInvestmentTab: View {
                 .disabled(isRefreshing)
                 
                 Button("Add") {
-                    if hasAtLeastOneAPIKey {
-                        handleAddStock()
-                    } else {
-                        showingAPIKeyAlert = true
-                    }
+                    handleAddStock()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -185,7 +158,7 @@ struct ModernMyInvestmentTab: View {
                         .foregroundStyle(.secondary)
                     
                     Text(portfolioManager.totalCurrentValue, format: .currency(code: "USD"))
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .font(.system(size: 32, weight: .bold, design: .default))
                         .foregroundStyle(.primary)
                         .minimumScaleFactor(0.8)
                 }
@@ -213,7 +186,7 @@ struct ModernMyInvestmentTab: View {
                             .font(.caption2)
                             .fontWeight(.medium)
                     }
-                    .foregroundStyle(portfolioManager.totalDailyChange >= 0 ? .green : .red)
+                    .foregroundStyle(portfolioManager.totalDailyChange >= 0 ? TaskinTheme.success : TaskinTheme.error)
                 }
             }
             
@@ -232,12 +205,12 @@ struct ModernMyInvestmentTab: View {
                             Text(totalReturn, format: .currency(code: "USD"))
                                 .font(.title3)
                                 .fontWeight(.bold)
-                                .foregroundStyle(totalReturn >= 0 ? .green : .red)
+                                .foregroundStyle(totalReturn >= 0 ? TaskinTheme.success : TaskinTheme.error)
                             
                             Text("(\(totalReturnPercentage >= 0 ? "+" : "")\(totalReturnPercentage, specifier: "%.1f")%)")
                                 .font(.subheadline)
                                 .fontWeight(.semibold)
-                                .foregroundStyle(totalReturn >= 0 ? .green : .red)
+                                .foregroundStyle(totalReturn >= 0 ? TaskinTheme.success : TaskinTheme.error)
                         }
                     }
                     
@@ -257,7 +230,7 @@ struct ModernMyInvestmentTab: View {
             }
         }
         .padding(20)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .taskinCard()
     }
     
     private var performanceMetricsSection: some View {
@@ -271,7 +244,7 @@ struct ModernMyInvestmentTab: View {
                     title: "Best Performer",
                     value: bestPerformingStock?.symbol ?? "—",
                     subtitle: bestPerformingStock != nil ? String(format: "+%.1f%%", bestPerformingStock?.dailyChange ?? 0) : "No data",
-                    color: .green,
+                    color: TaskinTheme.success,
                     icon: "arrow.up.circle.fill"
                 )
                 
@@ -279,7 +252,7 @@ struct ModernMyInvestmentTab: View {
                     title: "Worst Performer", 
                     value: worstPerformingStock?.symbol ?? "—",
                     subtitle: worstPerformingStock != nil ? String(format: "%.1f%%", worstPerformingStock?.dailyChange ?? 0) : "No data",
-                    color: .red,
+                    color: TaskinTheme.error,
                     icon: "arrow.down.circle.fill"
                 )
                 
@@ -287,7 +260,7 @@ struct ModernMyInvestmentTab: View {
                     title: "Holdings",
                     value: "\(portfolioManager.items.count)",
                     subtitle: portfolioManager.items.count == 1 ? "Stock" : "Stocks",
-                    color: .blue,
+                    color: TaskinTheme.primary,
                     icon: "chart.pie.fill"
                 )
                 
@@ -295,7 +268,7 @@ struct ModernMyInvestmentTab: View {
                     title: "Avg. Return",
                     value: portfolioManager.items.isEmpty ? "—" : String(format: "%.1f%%", averageReturn),
                     subtitle: "Per holding",
-                    color: averageReturn >= 0 ? .green : .red,
+                    color: averageReturn >= 0 ? TaskinTheme.success : TaskinTheme.error,
                     icon: "chart.bar.fill"
                 )
             }
@@ -332,7 +305,7 @@ struct ModernMyInvestmentTab: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .taskinCard()
     }
     
     // MARK: - Helper Functions
@@ -410,7 +383,7 @@ struct ModernMyInvestmentTab: View {
                     stockRow(stock: stock, index: index)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button("Edit") { editingStock = EditingStock(stock: stock, index: index) }
-                                .tint(.blue)
+                                .tint(TaskinTheme.primary)
                             
                             Button("Delete", role: .destructive) {
                                 withAnimation(.easeInOut(duration: 0.3)) {
@@ -421,7 +394,7 @@ struct ModernMyInvestmentTab: View {
                         }
                         .swipeActions(edge: .leading, allowsFullSwipe: false) {
                             Button("Details") { showingStockDetail = stock }
-                                .tint(.green)
+                                .tint(TaskinTheme.success)
                         }
                 }
             }
@@ -433,7 +406,7 @@ struct ModernMyInvestmentTab: View {
             HStack(spacing: 16) {
                 // Stock Symbol Circle
                 Circle()
-                    .fill(.ultraThinMaterial)
+                    .fill(TaskinTheme.surface)
                     .frame(width: 50, height: 50)
                     .overlay {
                         Text(stock.symbol.prefix(2).uppercased())
@@ -501,10 +474,10 @@ struct ModernMyInvestmentTab: View {
                                 .font(.caption)
                                 .fontWeight(.medium)
                         }
-                        .foregroundStyle(dailyChange >= 0 ? .green : .red)
+                        .foregroundStyle(dailyChange >= 0 ? TaskinTheme.success : TaskinTheme.error)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background((dailyChange >= 0 ? Color.green : Color.red).opacity(0.1))
+                        .background((dailyChange >= 0 ? TaskinTheme.success : TaskinTheme.error).opacity(0.1))
                         .cornerRadius(8)
                     }
                 }
@@ -515,13 +488,13 @@ struct ModernMyInvestmentTab: View {
                         .font(.title3)
                         .foregroundStyle(.secondary)
                         .frame(width: 30, height: 30)
-                        .background(.ultraThinMaterial)
+                        .background(TaskinTheme.surface)
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
             }
             .padding(16)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .taskinCard()
         }
         .buttonStyle(.plain)
     }

@@ -60,7 +60,7 @@ struct UpgradeToProView: View {
                     
                     FeatureRow(
                         icon: "doc.text.fill",
-                        iconColor: .blue,
+                        iconColor: TaskinTheme.primary,
                         title: "Custom Prompt Editing",
                         description: "Fine-tune AI responses to match your analysis style"
                     )
@@ -73,7 +73,7 @@ struct UpgradeToProView: View {
                     )
                 }
                 .padding()
-                .background(.regularMaterial)
+                .background(TaskinTheme.surface)
                 .cornerRadius(16)
                 
                 // Purchase Status
@@ -81,7 +81,7 @@ struct UpgradeToProView: View {
                     // Already Premium
                     HStack(spacing: 12) {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                            .foregroundStyle(TaskinTheme.success)
                             .font(.title2)
                         
                         VStack(alignment: .leading, spacing: 4) {
@@ -96,7 +96,7 @@ struct UpgradeToProView: View {
                         Spacer()
                     }
                     .padding()
-                    .background(Color.green.opacity(0.1))
+                    .background(TaskinTheme.success.opacity(0.1))
                     .cornerRadius(12)
                 } else {
                     // Purchase Options
@@ -120,7 +120,7 @@ struct UpgradeToProView: View {
                             }
                             .padding()
                             .frame(maxWidth: .infinity)
-                            .background(.ultraThinMaterial)
+                            .background(TaskinTheme.surface)
                             .cornerRadius(12)
                             
                             // Purchase Button
@@ -142,7 +142,7 @@ struct UpgradeToProView: View {
                                 .padding()
                                 .background(
                                     LinearGradient(
-                                        colors: [.blue, .purple],
+                                        colors: [TaskinTheme.primary, .purple],
                                         startPoint: .leading,
                                         endPoint: .trailing
                                     )

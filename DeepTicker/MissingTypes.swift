@@ -54,7 +54,7 @@ import SwiftUI
  Text("\(stock.dailyChangePercentage, specifier: "%.2f")%")
  }
  .font(.caption)
- .foregroundStyle(stock.dailyChange >= 0 ? .green : .red)
+ .foregroundStyle(stock.dailyChange >= 0 ? TaskinTheme.success : TaskinTheme.error)
  }
  }
  .padding(.vertical, 4)

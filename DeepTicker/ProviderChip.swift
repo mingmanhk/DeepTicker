@@ -63,7 +63,7 @@ public struct ProviderChip: View {
     @ViewBuilder
     private var chipBackground: some View {
         Capsule()
-            .fill(.thinMaterial)
+            .fill(TaskinTheme.surface)
     }
     
     @ViewBuilder
@@ -78,7 +78,7 @@ public struct ProviderChip: View {
     // MARK: - Computed Properties
     
     private var statusColor: Color {
-        available ? .green : .red
+        available ? TaskinTheme.success : TaskinTheme.error
     }
     
     private var accessibilityText: String {

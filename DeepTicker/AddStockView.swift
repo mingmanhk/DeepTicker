@@ -35,43 +35,11 @@ struct AddStockView: View {
     var body: some View {
         NavigationView {
             Form {
-                // API Status Section
                 if !hasRequiredAPIKeys {
                     Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundColor(.orange)
-                                Text("API Keys Required")
-                                    .fontWeight(.semibold)
-                            }
-                            
-                            Text("To fetch real-time stock prices, please configure your RapidAPI (Yahoo) or Alpha Vantage keys in Settings.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            
-                            Text("Current Status:")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                                .padding(.top, 4)
-                            
-                            HStack(spacing: 4) {
-                                Image(systemName: hasRapidAPIKey ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                    .foregroundColor(hasRapidAPIKey ? .green : .red)
-                                    .font(.caption)
-                                Text("RapidAPI (Yahoo)")
-                                    .font(.caption)
-                            }
-                            
-                            HStack(spacing: 4) {
-                                Image(systemName: hasAlphaVantageKey ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                    .foregroundColor(hasAlphaVantageKey ? .green : .red)
-                                    .font(.caption)
-                                Text("Alpha Vantage")
-                                    .font(.caption)
-                            }
-                        }
-                        .padding(.vertical, 4)
+                        Label("Type a ticker such as AAPL and press return. Prices are the latest daily close from taskin.app. To search by company name or get live prices, add a market-data key in Settings.", systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 
@@ -233,7 +201,7 @@ struct AddStockView: View {
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(Color.blue)
+                            .background(TaskinTheme.primary)
                             .cornerRadius(10)
                         }
                         .listRowBackground(Color.clear)
@@ -251,7 +219,7 @@ struct AddStockView: View {
                             Button("Add \(searchText.uppercased()) manually") {
                                 addManualStock()
                             }
-                            .foregroundColor(.blue)
+                            .foregroundColor(TaskinTheme.primary)
                         }
                     }
                 }
@@ -709,7 +677,7 @@ struct StockSearchRowView: View {
                 
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.blue)
+                        .foregroundColor(TaskinTheme.primary)
                 }
             }
             
@@ -723,7 +691,7 @@ struct StockSearchRowView: View {
                     .font(.caption2)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.blue.opacity(0.1))
+                    .background(TaskinTheme.primary.opacity(0.1))
                     .cornerRadius(4)
                 
                 Text(result.region)

@@ -73,13 +73,14 @@ Configure API keys, prompts, and data sources.
 ### Quick Start
 1. Clone the repo and open in Xcode
 2. Open the Strategy Lab tab. It works straight away, with no key
-3. To track your own holdings, add a market-data key in-app (Settings → Data & API Settings), then add a stock in My Investment
-4. For AI analysis of your holdings, add an AI provider key the same way and open AI Insights
+3. Add a stock in My Investment by typing its ticker. Prices are the latest daily close from taskin.app, with no key needed
+4. Optional: add a market-data key (Settings → Data & API Settings) for live prices and search by company name
+5. For AI analysis of your holdings, add an AI provider key the same way and open AI Insights
 
 ### API Keys Setup
-The app ships with no API keys. The Strategy Lab tab needs none. Prices and AI analysis for your own holdings use keys you supply; they are stored in the iOS Keychain and never committed to this repository (`Secrets.plist` is git-ignored; see `docs/Secrets.plist.template`).
+The app ships with no API keys. The Strategy Lab tab and end-of-day prices need none. Live prices and AI analysis for your own holdings use keys you supply; they are stored in the iOS Keychain and never committed to this repository (`Secrets.plist` is git-ignored; see `docs/Secrets.plist.template`).
 
-#### For prices (one is enough)
+#### For live prices and name search (optional; one is enough)
 - **Alpha Vantage**: Stock market data ([Get Your Key](https://www.alphavantage.co/support/#api-key))
 - **RapidAPI (Yahoo Finance)**: Alternative market data ([Get Your Key](https://rapidapi.com/hub))
 
@@ -114,13 +115,13 @@ Default selection: If a valid DeepSeek key is present, DeepSeek is auto-selected
 ## 🧰 Troubleshooting
 - AI Insights shows no data: Ensure a provider key is configured. DeepSeek auto-selects if valid; otherwise select a provider manually, verify network, and tap Refresh.
 - Provider selected but insights not updating: Tap Refresh; check API key validity and any rate limits.
-- Prices not updating: Verify your Alpha Vantage key and data source selections in Settings.
+- Prices look a day old: without a market-data key, prices are the latest daily close from taskin.app. Add a key in Settings for live prices.
 
 ## 🔒 Privacy & Security
 - **Local-First**: All portfolio data stored securely on your device
 - **Keychain Security**: API keys protected with iOS Keychain
 - **No Server Uploads**: Portfolio data and positions are never transmitted to our servers. Only essential requests are sent to third-party APIs for market data and AI analysis.
-- **Taskin data is download-only**: the app fetches the same public Strategy Lab and market-brief data for everyone and compares it with your holdings on the device.
+- **Taskin**: Strategy Lab and market-brief data is the same public download for everyone, compared with your holdings on the device. For end-of-day prices the app sends your ticker symbols only, never quantities or costs.
 - **No Tracking**: Zero collection of personal data
 - **Full Control**: Complete ownership of your financial information
 

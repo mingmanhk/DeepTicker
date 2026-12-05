@@ -17,10 +17,12 @@ struct StockQuote: Sendable {
         case yahooFinance = "Yahoo Finance"
         case alphaVantage = "Alpha Vantage"
         case cache = "Cached Data"
+        case taskin = "Taskin (end of day)"
         
         var displayName: String { rawValue }
         var priority: Int {
             switch self {
+            case .taskin: return 3
             case .yahooFinance: return 0
             case .alphaVantage: return 1
             case .cache: return 2
@@ -129,9 +131,21 @@ final class DefaultStockPriceService: ObservableObject, StockPriceProviding {
         let cacheKey = "stock_quote_\(symbol.uppercased())"
         
         print("📊 Fetching stock price for: \(symbol)")
+
+        // Without a market-data key the paid providers cannot answer, so skip their
+        // retries and use Taskin's free closing prices straight away.
+        let config = SecureConfigurationManager.shared
+        let hasMarketDataKey = !config.rapidAPIKey.isEmpty
+            || !config.alphaVantageAPIKey.isEmpty
+            || !config.yahooFinanceAPIKey.isEmpty
+        if !hasMarketDataKey, let quote = await taskinQuote(for: symbol) {
+            await cacheQuote(quote, key: cacheKey)
+            updateStatus(dataSource: .taskin, error: nil)
+            return quote
+        }
         
         // Attempt primary service (Multi-Source API)
-        do {
+        if hasMarketDataKey { do {
             let quote = try await retryWithExponentialBackoff(maxRetries: maxRetries) {
                 try await self.primary.fetchStockPrice(symbol: symbol, timeout: timeout)
             }
@@ -142,6 +156,13 @@ final class DefaultStockPriceService: ObservableObject, StockPriceProviding {
             
         } catch {
             print("🔴 Primary service failed for \(symbol): \(error.localizedDescription)")
+        } }
+
+        // The user's provider failed (rate limit, outage): yesterday's close beats no price.
+        if hasMarketDataKey, let quote = await taskinQuote(for: symbol) {
+            await cacheQuote(quote, key: cacheKey)
+            updateStatus(dataSource: .taskin, error: nil)
+            return quote
         }
         
         // Final fallback: Use cached data if available
@@ -168,6 +189,17 @@ final class DefaultStockPriceService: ObservableObject, StockPriceProviding {
         
         updateStatus(dataSource: nil, error: error)
         throw error
+    }
+
+    private func taskinQuote(for symbol: String) async -> StockQuote? {
+        guard let quote = await TaskinQuoteSource.shared.quote(for: symbol) else { return nil }
+        return StockQuote(
+            currentPrice: quote.close,
+            previousClose: quote.previousClose ?? quote.close,
+            dataSource: .taskin,
+            timestamp: PerformanceMath.dayFormatter.date(from: quote.date) ?? Date(),
+            isFromCache: false
+        )
     }
 
     func searchSymbol(_ query: String, timeout: TimeInterval = 10.0) async throws -> [SymbolSearchResult] {

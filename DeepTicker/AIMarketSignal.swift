@@ -18,9 +18,9 @@ public enum SignalColor: String, Codable, Sendable {
     
     public var color: Color {
         switch self {
-        case .red: return .red
-        case .yellow: return .yellow
-        case .green: return .green
+        case .red: return TaskinTheme.error
+        case .yellow: return TaskinTheme.warning
+        case .green: return TaskinTheme.success
         case .gray: return .gray
         }
     }

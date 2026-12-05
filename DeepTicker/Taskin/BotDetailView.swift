@@ -28,7 +28,7 @@ struct BotDetailView: View {
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(TaskinTheme.background)
         .navigationTitle(profile.name)
         .navigationBarTitleDisplayMode(.inline)
         .task {

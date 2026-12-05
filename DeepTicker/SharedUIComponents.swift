@@ -14,7 +14,7 @@ struct ModernPanel<Content: View>: View {
             content
         }
         .padding(AppDesignSystem.Spacing.lg)
-        .background(.regularMaterial)
+        .background(TaskinTheme.surface)
         .clipShape(RoundedRectangle(cornerRadius: AppDesignSystem.CornerRadius.lg))
         .overlay(
             RoundedRectangle(cornerRadius: AppDesignSystem.CornerRadius.lg)
@@ -168,7 +168,7 @@ struct EnhancedAIProviderCard: View {
                         .shadow(color: provider.primaryColor.opacity(0.4), radius: 5, y: 2)
                 } else {
                     RoundedRectangle(cornerRadius: AppDesignSystem.CornerRadius.md)
-                        .fill(.regularMaterial)
+                        .fill(TaskinTheme.surface)
                 }
             }
             .overlay {

@@ -106,7 +106,7 @@ struct PerformanceCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .taskinCard()
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
                 MonitoringSettingsView()

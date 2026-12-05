@@ -24,7 +24,8 @@ nonisolated struct LabMention: Sendable, Hashable, Identifiable {
 /// Finds the user's holdings inside Taskin's public data.
 ///
 /// The comparison runs on the device. The app downloads the same public
-/// lists for everyone and never sends the user's symbols anywhere.
+/// lists for everyone; matching never sends anything. (Price lookups are separate:
+/// `TaskinQuoteSource` sends ticker symbols only.)
 nonisolated enum PortfolioMatcher {
     static func normalize(_ symbol: String) -> String {
         // Options plans arrive as "SPY ~728/723P 30–45d"; the ticker is the first word.

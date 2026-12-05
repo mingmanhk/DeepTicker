@@ -453,3 +453,58 @@ struct TaskinServiceTests {
         #expect(StubURLProtocol.requests(host: host).isEmpty)
     }
 }
+
+// MARK: - Taskin quotes
+
+struct TaskinQuoteTests {
+    private let quotesJSON = """
+    {"asOf":"2026-12-04","quotes":[
+      {"symbol":"AAPL","date":"2026-12-04","close":241.3,"previousClose":240.2,"changePct":0.458},
+      {"symbol":"BRK.B","date":"2026-12-04","close":581.95,"previousClose":null,"changePct":null}],
+     "missing":["NOPE"],"delayed":true,"note":"End-of-day"}
+    """.data(using: .utf8)!
+
+    private func makeSource(host: String, clock: TestClock) -> TaskinQuoteSource {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubURLProtocol.self]
+        let service = TaskinService(
+            baseURL: URL(string: "https://\(host)/api")!,
+            session: URLSession(configuration: configuration),
+            cacheDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("quotes-\(UUID().uuidString)"),
+            defaults: UserDefaults(suiteName: "DeepTickerTests.\(UUID().uuidString)")!,
+            now: { clock.now }
+        )
+        return TaskinQuoteSource(service: service, now: { clock.now })
+    }
+
+    @Test func onePortfolioIsOneRequestAndRepeatsAreFree() async {
+        let host = "quotes.test"
+        let clock = TestClock()
+        StubURLProtocol.script(host: host, [.init(body: quotesJSON)])
+        let source = makeSource(host: host, clock: clock)
+
+        let first = await source.quotes(for: ["nope", "brk-b", "AAPL", "aapl"])
+        #expect(first["AAPL"]?.close == 241.3)
+        #expect(first["AAPL"]?.previousClose == 240.2)
+        #expect(first["BRK.B"]?.previousClose == nil)
+        #expect(first["NOPE"] == nil)
+
+        // Per-symbol lookups afterwards, including the uncovered symbol, make no request.
+        clock.advance(60)
+        #expect(await source.quote(for: "AAPL")?.close == 241.3)
+        #expect(await source.quote(for: "NOPE") == nil)
+
+        let requests = StubURLProtocol.requests(host: host)
+        #expect(requests.count == 1)
+        #expect(requests.first?.url?.path == "/api/markets/quotes")
+        // Symbols are normalized, de-duplicated and sorted so every device shares the CDN copy.
+        #expect(requests.first?.url?.query?.removingPercentEncoding == "symbols=AAPL,BRK.B,NOPE")
+    }
+
+    @Test func aFailedRequestReturnsNothingInsteadOfThrowing() async {
+        let host = "quotes-down.test"
+        StubURLProtocol.script(host: host, [.init(status: 404)])
+        let source = makeSource(host: host, clock: TestClock())
+        #expect(await source.quotes(for: ["AAPL"]).isEmpty)
+    }
+}

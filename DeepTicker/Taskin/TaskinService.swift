@@ -9,6 +9,8 @@ nonisolated enum TaskinEndpoint: Sendable, Hashable {
     case signalOutcomes
     case marketBrief
     case botDetail(slug: String)
+    /// End-of-day closes for up to 50 symbols.
+    case quotes(symbols: [String])
 
     var path: String {
         switch self {
@@ -17,11 +19,24 @@ nonisolated enum TaskinEndpoint: Sendable, Hashable {
         case .signalOutcomes: return "strategy-lab/signal-outcomes"
         case .marketBrief: return "markets/brief"
         case .botDetail(let slug): return "strategy-lab/live/\(slug)"
+        case .quotes: return "markets/quotes"
+        }
+    }
+
+    var queryItems: [URLQueryItem] {
+        switch self {
+        // Sorted, so the same holdings always produce the same URL and share the CDN's copy.
+        case .quotes(let symbols): return [URLQueryItem(name: "symbols", value: symbols.sorted().joined(separator: ","))]
+        default: return []
         }
     }
 
     var cacheKey: String {
-        path.replacingOccurrences(of: "/", with: "_")
+        let base = path.replacingOccurrences(of: "/", with: "_")
+        if case .quotes(let symbols) = self {
+            return base + "_" + symbols.sorted().joined(separator: "_").replacingOccurrences(of: ".", with: "-")
+        }
+        return base
     }
 
     /// How long a saved copy is shown before the app asks the server again.
@@ -31,6 +46,7 @@ nonisolated enum TaskinEndpoint: Sendable, Hashable {
         switch self {
         case .live, .overview, .botDetail: return 30 * 60
         case .marketBrief: return 60 * 60
+        case .quotes: return 10 * 60
         case .signalOutcomes: return 6 * 60 * 60
         }
     }
@@ -190,7 +206,9 @@ actor TaskinService {
 
     private func load(_ endpoint: TaskinEndpoint, cached: TaskinCacheEntry?) async throws -> TaskinCacheEntry {
         let key = endpoint.cacheKey
-        var request = URLRequest(url: baseURL.appendingPathComponent(endpoint.path))
+        var url = baseURL.appendingPathComponent(endpoint.path)
+        if !endpoint.queryItems.isEmpty { url.append(queryItems: endpoint.queryItems) }
+        var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let etag = cached?.meta.etag {

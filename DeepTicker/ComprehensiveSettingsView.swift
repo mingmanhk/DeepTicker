@@ -31,9 +31,9 @@ struct ComprehensiveSettingsView: View {
         var color: Color {
             switch self {
             case .upgrade: return .yellow
-            case .apiKeys: return .blue
+            case .apiKeys: return TaskinTheme.primary
             case .aiPrompts: return .purple
-            case .tracking: return .green
+            case .tracking: return TaskinTheme.success
             case .taskin: return .teal
             case .supportFeedback: return .orange
             }
@@ -164,7 +164,7 @@ struct ComprehensiveSettingsView: View {
         NavigationLink(destination: UpgradeToProView()) {
             HStack(spacing: 12) {
                 Image(systemName: aiSettings.isPremium ? "checkmark.circle.fill" : "star.circle.fill")
-                    .foregroundStyle(aiSettings.isPremium ? .green : .yellow)
+                    .foregroundStyle(aiSettings.isPremium ? TaskinTheme.success : .yellow)
                     .font(.title2)
                 
                 VStack(alignment: .leading, spacing: 4) {
@@ -324,7 +324,7 @@ struct ComprehensiveSettingsView: View {
                         .font(.caption)
                 } else if isValid {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(TaskinTheme.success)
                 } else {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
@@ -456,7 +456,7 @@ struct ComprehensiveSettingsView: View {
             Button("Reset All to Defaults") {
                 resetAllPrompts()
             }
-            .foregroundStyle(.red)
+            .foregroundStyle(TaskinTheme.error)
         } else {
             // Free users: Show locked prompt templates
             ForEach([PromptType.profitConfidence, .risk, .prediction, .portfolio], id: \.key) { promptType in
@@ -549,7 +549,7 @@ struct ComprehensiveSettingsView: View {
         }) {
             HStack {
                 Image(systemName: "envelope.fill")
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(TaskinTheme.primary)
                     .frame(width: 20)
                 
                 VStack(alignment: .leading, spacing: 2) {
@@ -597,7 +597,7 @@ struct ComprehensiveSettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "person.circle")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(TaskinTheme.success)
                     .frame(width: 20)
                 
                 Text("Developer Contact")
@@ -609,7 +609,7 @@ struct ComprehensiveSettingsView: View {
             
             Text("support@taskin.app")
                 .font(.caption)
-                .foregroundStyle(.blue)
+                .foregroundStyle(TaskinTheme.primary)
                 .padding(.leading, 28) // Align with text above
         }
         .padding(.vertical, 4)
@@ -687,7 +687,7 @@ struct PromptEditorSheet: View {
                 TextEditor(text: $editedPrompt)
                     .font(.system(.body, design: .monospaced))
                     .padding(8)
-                    .background(.regularMaterial)
+                    .background(TaskinTheme.surface)
                     .cornerRadius(8)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
@@ -698,14 +698,14 @@ struct PromptEditorSheet: View {
                     Button("Reset to Default") {
                         editedPrompt = defaultPrompt(for: promptType)
                     }
-                    .foregroundStyle(.red)
+                    .foregroundStyle(TaskinTheme.error)
                     
                     Spacer()
                     
                     Button("Preview") {
                         // Could show a preview of how this prompt would look
                     }
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(TaskinTheme.primary)
                 }
                 
                 Spacer()

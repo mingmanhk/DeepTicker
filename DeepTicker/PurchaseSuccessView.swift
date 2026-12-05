@@ -59,7 +59,7 @@ struct PurchaseSuccessView: View {
                     SuccessFeatureRow(icon: "sparkles", text: "All Future Features")
                 }
                 .padding()
-                .background(.ultraThinMaterial)
+                .background(TaskinTheme.surface)
                 .cornerRadius(16)
                 .opacity(opacity)
                 
@@ -70,14 +70,14 @@ struct PurchaseSuccessView: View {
                         .fontWeight(.semibold)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(.blue)
+                        .background(TaskinTheme.primary)
                         .foregroundStyle(.white)
                         .cornerRadius(12)
                 }
                 .opacity(opacity)
             }
             .padding(32)
-            .background(.regularMaterial)
+            .background(TaskinTheme.surface)
             .cornerRadius(24)
             .padding(32)
         }
@@ -105,7 +105,7 @@ struct SuccessFeatureRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .foregroundStyle(.green)
+                .foregroundStyle(TaskinTheme.success)
                 .frame(width: 24)
             
             Text(text)
@@ -114,7 +114,7 @@ struct SuccessFeatureRow: View {
             Spacer()
             
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(TaskinTheme.success)
         }
     }
 }
