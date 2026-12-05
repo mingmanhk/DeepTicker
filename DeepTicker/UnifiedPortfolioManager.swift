@@ -33,7 +33,6 @@ final class UnifiedPortfolioManager: ObservableObject {
     private let refreshKey = "PortfolioStore.lastRefresh"
     private let cache = SmartCacheManager.shared
     private let dataRefreshManager = DataRefreshManager.shared
-    private let priceEndpoint = "https://mcp.alphavantage.co/mcp?apikey=E1ROYME4HFCB3C94&symbol="
 
     private init() {
         restore()
@@ -276,7 +275,10 @@ final class UnifiedPortfolioManager: ObservableObject {
     // MARK: - Helper Methods
     private func buildURLForAlphaVantage(for symbol: String) -> URL? {
         let sym = symbol.uppercased().addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? symbol.uppercased()
-        return URL(string: priceEndpoint + sym)
+        // The key is the user's own, read from the Keychain; the app ships with none.
+        let key = SecureConfigurationManager.shared.alphaVantageAPIKey
+        guard !key.isEmpty else { return nil }
+        return URL(string: "https://mcp.alphavantage.co/mcp?apikey=\(key)&symbol=" + sym)
     }
 
     private func parseAlphaVantagePrice(from data: Data) -> (current: Double?, previousClose: Double?) {

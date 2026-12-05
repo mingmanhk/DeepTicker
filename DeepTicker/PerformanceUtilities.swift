@@ -148,12 +148,11 @@ final class ImageCacheManager {
     
     private func setupMemoryWarningHandler() {
         NotificationCenter.default.addObserver(
-            forName: UIApplication.didReceiveMemoryWarningNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.clearCache()
-        }
+            self,
+            selector: #selector(handleMemoryWarningNotification(_:)),
+            name: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil
+        )
     }
     
     func image(forKey key: String) -> UIImage? {
@@ -175,6 +174,11 @@ final class ImageCacheManager {
         #if DEBUG
         print("⚠️ [ImageCache] Cleared due to memory warning")
         #endif
+    }
+    
+    @objc private func handleMemoryWarningNotification(_ notification: Notification) {
+        // We're already isolated to the main actor for ImageCacheManager
+        clearCache()
     }
     
     deinit {

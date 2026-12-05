@@ -13,24 +13,29 @@ struct LocalAIStockInsight {
     // Computed property for compatibility with validation
     var aiInsightScore: Double {
         let score = aiMarketSignalScore / 100.0 // Convert to 0-1 range for percentage formatting
+        if score.isNaN || score.isInfinite { return 0.0 }
         return max(0.0, min(1.0, score)) // Clamp to 0-1 range to prevent UI issues
     }
     
     // Validation computed properties to ensure values are in expected range
     var validatedProfitLikelihood: Double {
-        max(0.0, min(100.0, profitLikelihood))
+        if profitLikelihood.isNaN || profitLikelihood.isInfinite { return 0.0 }
+        return max(0.0, min(100.0, profitLikelihood))
     }
     
     var validatedGainPotential: Double {
-        max(0.0, min(100.0, gainPotential))
+        if gainPotential.isNaN || gainPotential.isInfinite { return 0.0 }
+        return max(0.0, min(100.0, gainPotential))
     }
     
     var validatedConfidenceScore: Double {
-        max(0.0, min(100.0, confidenceScore))
+        if confidenceScore.isNaN || confidenceScore.isInfinite { return 0.0 }
+        return max(0.0, min(100.0, confidenceScore))
     }
     
     var validatedUpsideChance: Double {
-        max(0.0, min(100.0, upsideChance))
+        if upsideChance.isNaN || upsideChance.isInfinite { return 0.0 }
+        return max(0.0, min(100.0, upsideChance))
     }
 }
 
@@ -52,15 +57,18 @@ struct IntegratedMyStocksTab: View {
     @State private var editingStock: EditingStock?
     @State private var isRefreshing = false
     @State private var refreshTask: Task<Void, Never>?
+    @State private var aiRefreshTask: Task<Void, Never>? // Dedicated task for AI operations
     
     // MARK: - AI State
     @State private var selectedProvider: AIProvider?
     @State private var aiProviderLoadingStates: [AIProvider: Bool] = [:]
     @State private var todayAISummary: String?
     @State private var stockInsights: [String: LocalAIStockInsight] = [:]
-    @State private var marketingBriefing: DeepSeekManager.MarketingBriefing?
+    @State private var providerMarketingBriefings: [AIProvider: DeepSeekManager.MarketingBriefing] = [:]
     @State private var aiLastUpdate: Date?
     @State private var isAILoading = false
+    @State private var loadingStatus: String = ""
+    @State private var aiErrorMessage: String?
     
     // MARK: - Supporting Types
     struct EditingStock: Identifiable, Equatable {
@@ -74,7 +82,8 @@ struct IntegratedMyStocksTab: View {
     }
     
     private var availableProviders: [AIProvider] {
-        configManager.availableAIProviders as [AIProvider]
+        // Return all available providers from configuration
+        configManager.availableAIProviders
     }
     
     var body: some View {
@@ -88,13 +97,69 @@ struct IntegratedMyStocksTab: View {
             .toolbar { toolbarContent }
             .refreshable { 
                 await refreshAllData()
-                await refreshAIData()
+                // Cancel any existing AI task before starting a new one
+                aiRefreshTask?.cancel()
+                aiRefreshTask = Task {
+                    await refreshAIData()
+                }
+                await aiRefreshTask?.value
             }
             .task {
-                // Auto-select first available provider
-                if selectedProvider == nil, let firstProvider = availableProviders.first {
-                    selectedProvider = firstProvider
-                    await refreshAIData()
+                // Ensure correct provider is selected on load
+                if selectedProvider == nil || !availableProviders.contains(selectedProvider!) {
+                    if let firstAvailable = availableProviders.first {
+                        selectedProvider = firstAvailable
+                    }
+                }
+                
+                // Only fetch if we haven't recently or if it's empty
+                if todayAISummary == nil && selectedProvider != nil {
+                    aiRefreshTask?.cancel()
+                    aiRefreshTask = Task {
+                        await refreshAIData()
+                    }
+                }
+            }
+            // Auto-refresh when DeepSeek key is added/updated
+            .onChange(of: configManager.deepSeekAPIKey) { _, newKey in
+                Task {
+                    // If key was just added (not empty) and we match provider, refresh
+                    if !newKey.isEmpty {
+                        // Ensure provider is selected
+                        if selectedProvider == nil {
+                            selectedProvider = .deepSeek
+                        }
+                        
+                        // Only refresh if selected provider is DeepSeek
+                        if selectedProvider == .deepSeek {
+                            print("🔑 API Key updated, triggering refresh...")
+                            aiRefreshTask?.cancel()
+                            aiRefreshTask = Task {
+                                await refreshAIData()
+                            }
+                        }
+                    }
+                }
+            }
+            // Handle general provider availability changes
+            .onChange(of: availableProviders) { _, newProviders in
+                Task {
+                    if selectedProvider == nil, let first = newProviders.first {
+                        selectedProvider = first
+                        aiRefreshTask?.cancel()
+                        aiRefreshTask = Task {
+                            await refreshAIData()
+                        }
+                    } else if let selected = selectedProvider, !newProviders.contains(selected) {
+                        // Current provider became unavailable/disabled
+                        selectedProvider = newProviders.first
+                        if selectedProvider != nil {
+                            aiRefreshTask?.cancel()
+                            aiRefreshTask = Task {
+                                await refreshAIData()
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -165,7 +230,7 @@ struct IntegratedMyStocksTab: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("My Stocks")
+                    Text("DeepTicker")
                         .font(.largeTitle)
                         .fontWeight(.bold)
                     
@@ -175,7 +240,12 @@ struct IntegratedMyStocksTab: View {
                                 .scaleEffect(0.7)
                         }
                         
-                        if let lastUpdate = dataManager.lastUpdateTime ?? aiLastUpdate {
+                        if isAILoading && !loadingStatus.isEmpty {
+                            Text(loadingStatus)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .transition(.opacity)
+                        } else if let lastUpdate = dataManager.lastUpdateTime ?? aiLastUpdate {
                             Text("Updated \(lastUpdate, style: .relative)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -184,14 +254,6 @@ struct IntegratedMyStocksTab: View {
                 }
                 
                 Spacer()
-                
-                Button {
-                    showingAddStock = true
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.blue)
-                }
             }
         }
     }
@@ -207,9 +269,14 @@ struct IntegratedMyStocksTab: View {
                 HStack(spacing: 12) {
                     ForEach(availableProviders, id: \.self) { provider in
                         Button {
-                            selectedProvider = provider
-                            Task {
-                                await refreshAIData()
+                            // Only refresh if changing providers
+                            if selectedProvider != provider {
+                                selectedProvider = provider
+                                // Cancel previous task
+                                aiRefreshTask?.cancel()
+                                aiRefreshTask = Task {
+                                    await refreshAIData()
+                                }
                             }
                         } label: {
                             HStack(spacing: 8) {
@@ -291,7 +358,20 @@ struct IntegratedMyStocksTab: View {
             .background(Color.orange.opacity(0.1))
             .cornerRadius(8)
             
-            if let summary = todayAISummary {
+            if let error = aiErrorMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(.red)
+                    Text(error)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.leading)
+                }
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.red.opacity(0.05))
+                .cornerRadius(8)
+            } else if let summary = todayAISummary {
                 Text(summary)
                     .font(.body)
                     .foregroundStyle(.primary)
@@ -302,7 +382,7 @@ struct IntegratedMyStocksTab: View {
                 HStack {
                     ProgressView()
                         .scaleEffect(0.8)
-                    Text("Generating AI summary...")
+                    Text(loadingStatus.isEmpty ? "Generating AI summary..." : loadingStatus)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -321,15 +401,18 @@ struct IntegratedMyStocksTab: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                     
-                    Text("AI summary will appear here")
+                    Text("No insights available")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     
-                    if selectedProvider == nil {
-                        Text("Configure AI providers in Settings to enable analysis")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                    Button("Retry Analysis") {
+                        aiRefreshTask?.cancel()
+                        aiRefreshTask = Task {
+                            await refreshAIData()
+                        }
                     }
+                    .font(.caption)
+                    .buttonStyle(.bordered)
                 }
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -509,7 +592,7 @@ struct IntegratedMyStocksTab: View {
             .background(Color.orange.opacity(0.1))
             .cornerRadius(8)
             
-            if let briefing = marketingBriefing {
+            if let provider = selectedProvider, let briefing = providerMarketingBriefings[provider] {
                 VStack(alignment: .leading, spacing: 12) {
                     if !briefing.overview.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -554,7 +637,7 @@ struct IntegratedMyStocksTab: View {
                 HStack {
                     ProgressView()
                         .scaleEffect(0.8)
-                    Text("Generating marketing briefing...")
+                    Text(loadingStatus.isEmpty ? "Generating marketing briefing..." : loadingStatus)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -566,12 +649,12 @@ struct IntegratedMyStocksTab: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                     
-                    Text("Marketing briefing will appear here")
+                    Text("Marketing briefing unavailable")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     
                     if selectedProvider == nil {
-                        Text("Configure AI providers in Settings to enable briefing")
+                        Text("Configure an AI Provider in Settings to enable briefing")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
@@ -623,7 +706,10 @@ struct IntegratedMyStocksTab: View {
                 Button {
                     Task {
                         await refreshAllData()
-                        await refreshAIData()
+                        aiRefreshTask?.cancel()
+                        aiRefreshTask = Task {
+                            await refreshAIData()
+                        }
                     }
                 } label: {
                     Image(systemName: "arrow.clockwise")
@@ -650,85 +736,214 @@ struct IntegratedMyStocksTab: View {
     }
     
     private func refreshAIData() async {
-        guard let selectedProvider = selectedProvider, !portfolioManager.items.isEmpty else { return }
+        // Ensure we have a valid provider selected from the available list
+        if selectedProvider == nil || !availableProviders.contains(selectedProvider!) {
+            if let firstAvailable = availableProviders.first {
+                selectedProvider = firstAvailable
+            } else {
+                // If no providers are available at all
+                aiErrorMessage = "No AI providers configured. Please add an API key in Settings."
+                isAILoading = false
+                return
+            }
+        }
+        
+        guard let provider = selectedProvider else { return }
+        
+        guard !portfolioManager.items.isEmpty else {
+            aiErrorMessage = "Portfolio is empty."
+            return
+        }
+        
+        // Clear previous insights if we are switching providers or starting fresh
+        // but only if not just an automatic refresh
+        if stockInsights.isEmpty || selectedProvider != provider {
+             stockInsights = [:]
+        }
         
         isAILoading = true
-        aiProviderLoadingStates[selectedProvider] = true
+        aiProviderLoadingStates[provider] = true
+        aiErrorMessage = nil
+        loadingStatus = "Fetching insights from \(provider.displayName)..."
+        
         defer { 
             isAILoading = false
-            aiProviderLoadingStates[selectedProvider] = false
+            aiProviderLoadingStates[provider] = false
+            loadingStatus = ""
         }
         
         // Convert portfolio items to AIStock format
         let aiStocks = portfolioManager.items.map { stock in
-            AIStock(
+            Models.AIStock(
                 symbol: stock.symbol,
-                name: stock.name ?? stock.symbol, // Using symbol as name if no name
                 price: stock.currentPrice ?? 0,
                 change: (stock.currentPrice ?? 0) - (stock.purchasePrice ?? 0),
                 changePercent: stock.dailyChange ?? 0
             )
         }
         
-        // Generate insights using the existing MultiProviderAIService
-        let portfolioInsights = await aiService.generateMultiProviderInsights(for: aiStocks)
+        // Track if we encountered a blocking error (like invalid API key)
+        var blockingError: Error? = nil
         
-        // Extract data for the selected provider
-        if let insights = portfolioInsights[selectedProvider] {
-            todayAISummary = insights.summary
-            aiLastUpdate = insights.timestamp
-        }
-        
-        // Generate individual stock insights
-        var newStockInsights: [String: LocalAIStockInsight] = [:]
-        for stock in portfolioManager.items {
-            do {
-                if let enhancedInsight = try await aiService.generateStockPrediction(for: stock.symbol, using: selectedProvider) {
-                    // Convert EnhancedAIInsight to LocalAIStockInsight
-                    let aiStockInsight = LocalAIStockInsight(
-                        symbol: stock.symbol,
-                        aiMarketSignalScore: enhancedInsight.marketSignal.compositeScore,
-                        profitLikelihood: enhancedInsight.marketSignal.todaysProfitLikelihood,
-                        gainPotential: enhancedInsight.marketSignal.forecastedGainPotential,
-                        confidenceScore: enhancedInsight.marketSignal.profitConfidenceScore,
-                        upsideChance: enhancedInsight.marketSignal.projectedUpsideChance,
-                        timestamp: enhancedInsight.timestamp
-                    )
-                    
-                    // Debug logging to track potential range issues
-                    print("AI Insight for \(stock.symbol):")
-                    print("  Composite Score: \(enhancedInsight.marketSignal.compositeScore)")
-                    print("  Profit Likelihood: \(enhancedInsight.marketSignal.todaysProfitLikelihood)")
-                    print("  Gain Potential: \(enhancedInsight.marketSignal.forecastedGainPotential)")
-                    print("  Confidence: \(enhancedInsight.marketSignal.profitConfidenceScore)")
-                    print("  Upside Chance: \(enhancedInsight.marketSignal.projectedUpsideChance)")
-                    print("  Computed AI Score: \(aiStockInsight.aiInsightScore)")
-                    
-                    newStockInsights[stock.symbol] = aiStockInsight
-                }
-            } catch {
-                print("Failed to generate stock insight for \(stock.symbol): \(error)")
+        // 1. Generate Portfolio Summary using Unified Prompt Strategy
+        loadingStatus = "Analyzing portfolio summary..."
+        do {
+            // Using the prompt from configManager ensures consistency across the app
+            let portfolioPrompt = configManager.getPromptTemplate(for: .portfolio)
+            
+            if let insights = try await aiService.generatePortfolioInsights(
+                for: aiStocks, 
+                using: provider, 
+                customPrompt: portfolioPrompt
+            ) {
+                todayAISummary = insights.summary
+                aiLastUpdate = insights.timestamp
+            }
+        } catch {
+            print("Failed to generate portfolio insights: \(error)")
+            // If it's an auth error, we should probably stop
+            if isBlockingError(error) {
+                blockingError = error
+                handleAIError(error, for: provider)
+            } else if isCancelledError(error) {
+                // Should stop if cancelled
+                return
+            } else {
+                // Non-blocking error (e.g. timeout on summary), try individual stocks
+                print("Continuing to individual stocks despite summary failure.")
             }
         }
-        stockInsights = newStockInsights
         
-        // Generate real marketing briefing using portfolio stocks
-        let deepSeekStocks = portfolioManager.items.map { stock in
-            DeepSeekManager.Stock(
-                symbol: stock.symbol,
-                currentPrice: stock.currentPrice ?? 0.0,
-                previousClose: stock.previousClose ?? stock.currentPrice ?? 0.0,
-                quantity: stock.quantity
-            )
+        // 2. Generate Individual Stock Insights
+        // Only proceed if we didn't get a blocking error
+        if blockingError == nil {
+            loadingStatus = "Analyzing individual stocks..."
+            var newStockInsights: [String: LocalAIStockInsight] = [:]
+            let predictionPrompt = configManager.getPromptTemplate(for: .prediction)
+            
+            await withTaskGroup(of: (String, LocalAIStockInsight?).self) { group in
+                for stock in portfolioManager.items {
+                    group.addTask {
+                        do {
+                            if let enhancedInsight = try await aiService.generateStockPrediction(
+                                for: stock.symbol,
+                                using: provider,
+                                currentPrice: stock.currentPrice ?? 0,
+                                previousClose: stock.previousClose ?? stock.currentPrice ?? 0,
+                                quantity: stock.quantity,
+                                customPrompt: predictionPrompt // Pass unified prompt
+                            ) {
+                                
+                                // Calculate composite score (weighted average)
+                                // Sanitize values to avoid crashes
+                                func safeDouble(_ val: Double) -> Double {
+                                    if val.isNaN || val.isInfinite { return 0.0 }
+                                    return val
+                                }
+                                
+                                var pl = safeDouble(enhancedInsight.marketSignal.todaysProfitLikelihood)
+                                var gp = safeDouble(enhancedInsight.marketSignal.forecastedGainPotential)
+                                var cs = safeDouble(enhancedInsight.marketSignal.profitConfidenceScore)
+                                var uc = safeDouble(enhancedInsight.marketSignal.projectedUpsideChance)
+
+                                // Heuristic: If all non-zero values are <= 1.0, assume the model returned 0-1 range instead of 0-100
+                                // and scale them up
+                                let values = [pl, gp, cs, uc].filter { $0 > 0.001 } // filter out almost-zero
+                                if !values.isEmpty && values.allSatisfy({ $0 <= 1.0 }) {
+                                    pl *= 100
+                                    gp *= 100
+                                    cs *= 100
+                                    uc *= 100
+                                }
+                                
+                                let compositeScore = (pl * 0.35) + (gp * 0.25) + (cs * 0.25) + (uc * 0.15)
+                                
+                                let aiStockInsight = LocalAIStockInsight(
+                                    symbol: stock.symbol,
+                                    aiMarketSignalScore: compositeScore,
+                                    profitLikelihood: pl,
+                                    gainPotential: gp,
+                                    confidenceScore: cs,
+                                    upsideChance: uc,
+                                    timestamp: enhancedInsight.timestamp
+                                )
+                                
+                                return (stock.symbol, aiStockInsight)
+                            }
+                        } catch {
+                            print("Failed to generate stock insight for \(stock.symbol): \(error)")
+                        }
+                        return (stock.symbol, nil)
+                    }
+                }
+                
+                for await (symbol, insight) in group {
+                    if let insight = insight {
+                        newStockInsights[symbol] = insight
+                    }
+                }
+            }
+            
+            // If we got some insights, update state
+            if !newStockInsights.isEmpty {
+                stockInsights = newStockInsights
+            } else if stockInsights.isEmpty && blockingError == nil {
+                 if todayAISummary == nil {
+                     // Check if cancellation
+                     if Task.isCancelled { return }
+                     aiErrorMessage = "Analysis failed. Please check your API key or connection."
+                 }
+            }
         }
         
-        // Create a settings manager instance to check API key validity
-        let settingsManager = SettingsManager.shared
-        
-        await marketingBriefingManager.generateBriefing(for: deepSeekStocks, settingsManager: settingsManager)
-        marketingBriefing = marketingBriefingManager.currentBriefing
+        // 3. Generate Marketing Briefing
+        // Only proceed if no blocking error and not cancelled
+        if blockingError == nil && !Task.isCancelled {
+            loadingStatus = "Drafting marketing briefing..."
+            let stockSymbols = portfolioManager.items.map { $0.symbol }
+
+            do {
+                // Pass nil or empty string to use the provider's dedicated briefing prompt
+                // Using .portfolio prompt here was causing the "summary" format to be used instead of "briefing" format
+                if let briefing = try await aiService.generateMarketingBriefing(for: stockSymbols, using: provider, customPrompt: "") {
+                    providerMarketingBriefings[provider] = briefing
+                }
+            } catch {
+                print("❌ Failed to generate marketing briefing: \(error)")
+            }
+        }
         
         aiLastUpdate = Date()
+    }
+    
+    private func isCancelledError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+    }
+    
+    private func isBlockingError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        // Check for 401 (Unauthorized) or 429 (Too Many Requests - blocking for this session usually)
+        if nsError.code == 401 || error.localizedDescription.contains("401") || error.localizedDescription.contains("Invalid API Key") {
+            return true
+        }
+        if nsError.code == 429 || error.localizedDescription.contains("429") || error.localizedDescription.contains("quota") {
+            return true
+        }
+        return false
+    }
+
+    private func handleAIError(_ error: Error, for provider: AIProvider) {
+        if isCancelledError(error) { return }
+        
+        let errorString = error.localizedDescription
+        if errorString.contains("401") || errorString.contains("Invalid API Key") {
+             aiErrorMessage = "Authentication failed for \(provider.displayName). Please check your API key."
+        } else if errorString.contains("429") || errorString.contains("quota") {
+             aiErrorMessage = "Rate limit or quota exceeded for \(provider.displayName)."
+        } else {
+             aiErrorMessage = "Unable to fetch AI insights from \(provider.displayName). \(error.localizedDescription)"
+        }
     }
 }
 

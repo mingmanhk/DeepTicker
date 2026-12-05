@@ -5,6 +5,7 @@ struct ModernMyInvestmentTab: View {
     // MARK: - Properties
     @ObservedObject private var portfolioManager = UnifiedPortfolioManager.shared
     @StateObject private var dataManager = DataManager.shared
+    @ObservedObject private var configManager = SecureConfigurationManager.shared
     
     // MARK: - UI State
     @State private var showingAddStock = false
@@ -13,6 +14,8 @@ struct ModernMyInvestmentTab: View {
     @State private var isRefreshing = false
     @State private var isAddingStock = false
     @State private var refreshTask: Task<Void, Never>?
+    @State private var showingAPIKeyAlert = false
+    @State private var showingSettings = false
     
     // MARK: - Supporting Types
     struct EditingStock: Identifiable, Equatable {
@@ -23,6 +26,16 @@ struct ModernMyInvestmentTab: View {
         static func == (lhs: EditingStock, rhs: EditingStock) -> Bool {
             lhs.id == rhs.id
         }
+    }
+    
+    // MARK: - API Key Availability
+    private var hasAtLeastOneAPIKey: Bool {
+        // Check SecureConfigurationManager for dynamic keys
+        let hasRapid = !configManager.rapidAPIKey.isEmpty
+        let hasAlpha = !configManager.alphaVantageAPIKey.isEmpty
+        let hasYahoo = !configManager.yahooFinanceAPIKey.isEmpty
+        
+        return hasRapid || hasAlpha || hasYahoo
     }
     
     // MARK: - Main View
@@ -41,6 +54,11 @@ struct ModernMyInvestmentTab: View {
             }
             .onDisappear {
                 refreshTask?.cancel()
+            }
+            .alert("API Keys Required", isPresented: $showingAPIKeyAlert) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("Please add either a Yahoo Finance (RapidAPI) or Alpha Vantage API key in Settings to add stocks.")
             }
         }
         .fullScreenCover(isPresented: $showingAddStock) {
@@ -73,6 +91,10 @@ struct ModernMyInvestmentTab: View {
             ))
             .environmentObject(dataManager)
         }
+        .sheet(isPresented: $showingSettings) {
+            SettingsRootView()
+                .environmentObject(DiagnosticsCenter.shared)
+        }
     }
     
     // MARK: - View Components
@@ -96,22 +118,21 @@ struct ModernMyInvestmentTab: View {
         }
         
         ToolbarItem(placement: .principal) {
-            VStack(spacing: 2) {
-                Text("My Portfolio")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .foregroundStyle(.primary)
-                
-                if let lastUpdate = portfolioManager.lastRefresh {
-                    Text("Updated \(lastUpdate, style: .relative)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            SharedHeaderView(
+                title: "DeepTicker",
+                subtitle: portfolioManager.lastRefresh.map { "Updated \($0, style: .relative)" }
+            )
         }
         
         ToolbarItem(placement: .topBarTrailing) {
             HStack(spacing: 12) {
+                Button {
+                    showingSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.title3)
+                }
+
                 Button {
                     Task { await refreshAllData() }
                 } label: {
@@ -122,10 +143,16 @@ struct ModernMyInvestmentTab: View {
                 }
                 .disabled(isRefreshing)
                 
-                Button("Add", action: handleAddStock)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(isAddingStock || isRefreshing)
+                Button("Add") {
+                    if hasAtLeastOneAPIKey {
+                        handleAddStock()
+                    } else {
+                        showingAPIKeyAlert = true
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(isAddingStock || isRefreshing)
             }
         }
     }

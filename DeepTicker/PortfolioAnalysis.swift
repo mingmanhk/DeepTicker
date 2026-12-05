@@ -13,3 +13,37 @@ public struct PortfolioAnalysis: Identifiable, Codable, Equatable {
         self.riskLevel = riskLevel
     }
 }
+
+/// AI insight data for a stock
+/// Shared model used by ConsolidatedPortfolioManager and DataManager
+public struct AIInsight: Codable, Identifiable, Equatable {
+    public let id: UUID
+    public let profitLikelihood: Double?
+    public let forecastedGain: Double?
+    public let confidence: Double?
+    public let upside: Double?
+    public let factors: [String]
+    public let expectedReturn: Double?
+    
+    public init(
+        id: UUID = UUID(),
+        profitLikelihood: Double? = nil,
+        forecastedGain: Double? = nil,
+        confidence: Double? = nil,
+        upside: Double? = nil,
+        factors: [String] = [],
+        expectedReturn: Double? = nil
+    ) {
+        self.id = id
+        self.profitLikelihood = profitLikelihood
+        self.forecastedGain = forecastedGain
+        self.confidence = confidence
+        self.upside = upside
+        self.factors = factors
+        self.expectedReturn = expectedReturn
+    }
+    
+    enum CodingKeys: CodingKey {
+        case id, profitLikelihood, forecastedGain, confidence, upside, factors, expectedReturn
+    }
+}

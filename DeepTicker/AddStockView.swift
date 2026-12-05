@@ -46,7 +46,7 @@ struct AddStockView: View {
                                     .fontWeight(.semibold)
                             }
                             
-                            Text("To fetch real-time stock prices, please configure your RapidAPI and Alpha Vantage keys in Settings.")
+                            Text("To fetch real-time stock prices, please configure your RapidAPI (Yahoo) or Alpha Vantage keys in Settings.")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                             
@@ -59,7 +59,7 @@ struct AddStockView: View {
                                 Image(systemName: hasRapidAPIKey ? "checkmark.circle.fill" : "xmark.circle.fill")
                                     .foregroundColor(hasRapidAPIKey ? .green : .red)
                                     .font(.caption)
-                                Text("RapidAPI")
+                                Text("RapidAPI (Yahoo)")
                                     .font(.caption)
                             }
                             
@@ -543,22 +543,22 @@ struct AddStockView: View {
             
             var message = "Unable to fetch real-time price for \(symbol).\n\n"
             
+            // Fixed logic: Only show API key warning if both are missing, OR if we have specific failures.
+            // If user has RapidAPI but it failed, we shouldn't force Alpha Vantage unless it's critical.
+            
             if !hasRapidAPI && !hasAlphaVantage {
                 message += "⚠️ No API keys configured.\n\n"
-                message += "Please add your RapidAPI and Alpha Vantage API keys in Settings to get real-time stock prices.\n\n"
-            } else if !hasRapidAPI {
-                message += "⚠️ RapidAPI key is missing.\n\n"
-                message += "RapidAPI is the primary data source. Please add your RapidAPI key in Settings.\n\n"
-            } else if !hasAlphaVantage {
-                message += "⚠️ Alpha Vantage key is missing.\n\n"
-                message += "RapidAPI failed. Please add Alpha Vantage as a fallback in Settings.\n\n"
+                message += "Please add your RapidAPI (Yahoo) or Alpha Vantage API keys in Settings to get real-time stock prices.\n\n"
             } else {
-                message += "⚠️ Both API services are unavailable.\n\n"
-                message += "This could be due to:\n"
-                message += "• Invalid API keys\n"
-                message += "• Rate limits exceeded\n"
-                message += "• Network connectivity issues\n\n"
-                message += "Please check your API keys in Settings.\n\n"
+                // If we have at least one key but failed
+                message += "⚠️ Fetch Failed.\n\n"
+                message += "Reason: \(error.localizedDescription)\n\n"
+                
+                if hasRapidAPI && !hasAlphaVantage {
+                    message += "Tip: You can add an Alpha Vantage key in Settings as a backup data source.\n\n"
+                } else if !hasRapidAPI && hasAlphaVantage {
+                    message += "Tip: RapidAPI (Yahoo) is the primary data source. Adding it may improve reliability.\n\n"
+                }
             }
             
             message += "You can still add the stock by entering the purchase price manually."

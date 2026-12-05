@@ -197,12 +197,27 @@ class DataManager: ObservableObject {
         let symbolsToRefresh = symbols ?? portfolio.map { $0.symbol }
         var firstError: Error?
         
+        // Capture necessary stock data for the concurrent tasks
+        // Map: Symbol -> (CurrentPrice, PreviousClose, Quantity)
+        let stockDataMap = Dictionary(uniqueKeysWithValues: portfolio.map {
+            ($0.symbol, ($0.currentPrice, $0.previousClose, $0.quantity))
+        })
+        
         await withTaskGroup(of: (String, Result<AIInsight?, Error>).self) { group in
             for symbol in symbolsToRefresh {
+                // Get data for this symbol, default to 0 if not found (though it should be found if it's in portfolio)
+                let stockInfo = stockDataMap[symbol] ?? (0.0, 0.0, 0.0)
+                
                 group.addTask { [weak self] in
                     do {
                         // Use the first available AI provider (DeepSeek as default)
-                        let enhancedInsight = try await self?.aiService.generateStockPrediction(for: symbol, using: .deepSeek)
+                        let enhancedInsight = try await self?.aiService.generateStockPrediction(
+                            for: symbol,
+                            using: .deepSeek,
+                            currentPrice: stockInfo.0,
+                            previousClose: stockInfo.1,
+                            quantity: stockInfo.2
+                        )
                         
                         let insight: AIInsight?
                         if let enhancedInsight = enhancedInsight {
@@ -241,28 +256,32 @@ class DataManager: ObservableObject {
     private func refreshPortfolioAnalysis() async throws {
         // Convert portfolio to AIStock format for the AI service
         let aiStocks = portfolio.map { stock in
-            AIStock(
+            Models.AIStock(
                 symbol: stock.symbol,
-                name: stock.symbol, // We don't have name in PortfolioStock, so use symbol
+                // Name removed as it's not in the init
                 price: stock.currentPrice,
                 change: stock.currentPrice - stock.previousClose,
-                changePercent: ((stock.currentPrice - stock.previousClose) / stock.previousClose) * 100
+                changePercent: stock.previousClose != 0 ? ((stock.currentPrice - stock.previousClose) / stock.previousClose) * 100 : 0
             )
         }
         
-        // Generate insights using the AI service
-        let insights = await aiService.generateMultiProviderInsights(for: aiStocks)
+        // Generate insights using the AI service (DeepSeek default)
+        // Fixed: Use generatePortfolioInsights instead of generateMultiProviderInsights
+        let insight = try await aiService.generatePortfolioInsights(
+            for: aiStocks,
+            using: .deepSeek
+        )
         
         // Check for errors from the AI service
-        if let errorMessage = aiService.errorMessage {
-            throw DataManagerError.portfolioAnalysisFailed(errorMessage)
+        if let lastError = aiService.lastError {
+            throw DataManagerError.portfolioAnalysisFailed(lastError.localizedDescription)
         }
         
-        // Use the first available insight for portfolio analysis
-        if let firstInsight = insights.values.first {
+        // Update portfolio analysis if insight was generated
+        if let insight = insight {
             portfolioAnalysis = PortfolioAnalysis(
-                confidenceScore: firstInsight.confidenceScore,
-                riskLevel: firstInsight.riskLevel
+                confidenceScore: insight.confidenceScore,
+                riskLevel: insight.riskLevel
             )
         }
     }
@@ -292,19 +311,7 @@ class DataManager: ObservableObject {
 
 // MARK: - Supporting Types
 
-struct AIInsight: Codable, Identifiable {
-    let id = UUID()
-    let profitLikelihood: Double?
-    let forecastedGain: Double?
-    let confidence: Double?
-    let upside: Double?
-    let factors: [String]
-    let expectedReturn: Double?
-    
-    enum CodingKeys: CodingKey {
-        case profitLikelihood, forecastedGain, confidence, upside, factors, expectedReturn
-    }
-}
+// Note: AIInsight is now defined in PortfolioAnalysis.swift (shared models)
 
 // Simple cache store implementation
 class CacheStore {
@@ -355,7 +362,7 @@ class NotificationService {
 
 // MARK: - Type Conversion Extensions
 
-extension EnhancedAIInsight {
+extension Models.EnhancedAIInsight {
     func toAIInsight() -> AIInsight {
         return AIInsight(
             profitLikelihood: marketSignal.todaysProfitLikelihood,

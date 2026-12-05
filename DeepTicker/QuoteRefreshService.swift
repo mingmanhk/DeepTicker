@@ -58,7 +58,13 @@ actor QuoteCache {
 }
 
 // MARK: - Yahoo Finance DTOs
-private struct YahooQuoteResponse: Decodable {
+private struct YahooDirectQuoteResponse: Decodable {
+    let quoteResponse: QuoteResponse
+    
+    struct QuoteResponse: Decodable {
+        let result: [Result]
+    }
+    
     struct Result: Decodable {
         let symbol: String
         let regularMarketPrice: Double?
@@ -70,8 +76,6 @@ private struct YahooQuoteResponse: Decodable {
         let regularMarketDayLow: Double?
         let regularMarketVolume: Int?
     }
-    struct QuoteResponse: Decodable { let result: [Result] }
-    let quoteResponse: QuoteResponse
 }
 
 // MARK: - QuoteRefreshService
@@ -133,7 +137,7 @@ public final class QuoteRefreshService: ObservableObject {
             attempt += 1
             do {
                 let data = try await fetchWithTimeout(url: url, timeout: requestTimeout)
-                let decoded = try JSONDecoder().decode(YahooQuoteResponse.self, from: data)
+                let decoded = try JSONDecoder().decode(YahooDirectQuoteResponse.self, from: data)
                 let quotes: [Quote] = decoded.quoteResponse.result.map { r in
                     Quote(
                         symbol: r.symbol,

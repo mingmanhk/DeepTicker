@@ -113,7 +113,7 @@ Default selection: If a valid DeepSeek key is present, DeepSeek is auto-selected
 
 For support, bug reports, and feature requests, feel free to reach out to the developer:
 
-- **Primary Contact:** victor.lam@pinkkamii.com
+- **Primary Contact:** support@taskin.app
 - You can also open issues or discussions on GitHub for bugs, suggestions, or to collaborate.
 - Your feedback is greatly appreciated and helps shape future releases of DeepTicker.
 - For prompt or data-related feature requests or privacy concerns, please contact directly.

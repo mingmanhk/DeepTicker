@@ -4,7 +4,7 @@ import Combine
 struct StockRowView: View {
     let stock: PortfolioStock
     let health: StockHealthStatus
-    @EnvironmentObject var portfolioManager: PortfolioManager
+    @EnvironmentObject var portfolioManager: ConsolidatedPortfolioManager
     
     var body: some View {
         HStack(spacing: 12) {
@@ -18,8 +18,11 @@ struct StockRowView: View {
                         .font(.headline)
                         .fontWeight(.semibold)
                     
-                    if let prediction = portfolioManager.predictions[stock.symbol] {
+                    if let prediction = portfolioManager.stockPredictions[stock.symbol] {
                         predictionBadge(prediction)
+                    } else if let insight = portfolioManager.predictions[stock.symbol] {
+                        // Fallback: show confidence from AI insight
+                        aiInsightBadge(insight)
                     }
                 }
                 
@@ -104,6 +107,23 @@ struct StockRowView: View {
         .foregroundColor(.white)
     }
     
+    private func aiInsightBadge(_ insight: AIInsight) -> some View {
+        HStack(spacing: 2) {
+            Image(systemName: "brain.head.profile")
+                .font(.caption2)
+            if let confidence = insight.confidence {
+                Text("\(Int(confidence))%")
+                    .font(.caption2)
+                    .fontWeight(.medium)
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Color.blue.opacity(0.8))
+        .cornerRadius(8)
+        .foregroundColor(.white)
+    }
+    
     private func predictionBackgroundColor(_ prediction: StockPrediction) -> Color {
         switch prediction.prediction {
         case .up:
@@ -162,7 +182,7 @@ struct StockRowView_Previews: PreviewProvider {
             )
         }
         .padding()
-        .environmentObject(PortfolioManager())
+        .environmentObject(ConsolidatedPortfolioManager.shared)
         .previewLayout(.sizeThatFits)
     }
 }

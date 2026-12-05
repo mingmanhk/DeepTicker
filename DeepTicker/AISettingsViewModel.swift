@@ -26,6 +26,9 @@ final class AISettingsViewModel: ObservableObject {
     @Published var isPremium: Bool {
         didSet { UserDefaults.standard.set(isPremium, forKey: Self.premiumKey) }
     }
+    
+    // Signal UI to dismiss paywall / purchase sheet when premium is unlocked
+    @Published var shouldDismissPurchaseSheet: Bool = false
 
     // Expose available providers depending on premium state
     @Published private(set) var availableAPIProviders: [APIProvider] = []
@@ -43,6 +46,9 @@ final class AISettingsViewModel: ObservableObject {
 
     private static let premiumKey = "PremiumUnlocked"
     private static let providerKey = "SelectedAPIProvider"
+    
+    // Notification for premium unlock so views can react (e.g., dismiss sheets, navigate)
+    static let didUnlockPremiumNotification = Notification.Name("AISettingsViewModel.didUnlockPremium")
 
     static let promptKey = "CustomAIAnalysisPrompt"
     static let apiKeyAccount = "AI_API_KEY"
@@ -88,6 +94,11 @@ final class AISettingsViewModel: ObservableObject {
             // ONLY set premium if StoreKit confirms the purchase
             // This ensures we don't have false positives
             self.isPremium = purchaseManager.isPurchased
+            
+            if self.isPremium {
+                self.shouldDismissPurchaseSheet = true
+            }
+            
             self.applyEntitlementGating()
             
             // Debug logging
@@ -106,6 +117,10 @@ final class AISettingsViewModel: ObservableObject {
         if isPremium {
             availableAPIProviders = APIProvider.allCases
             isPromptEditingEnabled = true
+            
+            // Notify UI of premium unlock
+            NotificationCenter.default.post(name: Self.didUnlockPremiumNotification, object: nil)
+            shouldDismissPurchaseSheet = true
         } else {
             // Free version: Only DeepSeek for AI analysis
             availableAPIProviders = [.deepseek]
@@ -138,7 +153,17 @@ final class AISettingsViewModel: ObservableObject {
         
         do {
             try await purchaseManager.purchasePremium()
+            
+            // Give StoreKit a brief moment to propagate and then re-sync
+            try? await Task.sleep(nanoseconds: 300_000_000) // 0.3s
+            await purchaseManager.restore()
+            
             syncPurchaseStateFromManager()
+            
+            if self.isPremium {
+                shouldDismissPurchaseSheet = true
+                NotificationCenter.default.post(name: Self.didUnlockPremiumNotification, object: nil)
+            }
             
             if isPremium {
                 trackAnalytics(.purchaseCompleted, parameters: [
@@ -149,15 +174,23 @@ final class AISettingsViewModel: ObservableObject {
         } catch {
             // Keep free state on failure
             print("[AISettingsViewModel] Purchase failed: \(error)")
-            purchaseError = error.localizedDescription
-            
+            let nsError = error as NSError
+            // Prefer a friendly message if provided by PurchaseManager
+            let friendly = nsError.userInfo[NSLocalizedDescriptionKey] as? String
+            purchaseError = friendly ?? "Purchase failed. Please try again or tap Restore Purchases."
+
             // Track failure reason
-            if error.localizedDescription.contains("cancel") {
+            if (friendly ?? nsError.localizedDescription).localizedCaseInsensitiveContains("cancel") {
                 trackAnalytics(.purchaseCancelled)
+            } else if nsError.code == -4 { // pending
+                trackAnalytics(.purchaseFailed, parameters: [
+                    "error": "pending",
+                    "error_code": nsError.code
+                ])
             } else {
                 trackAnalytics(.purchaseFailed, parameters: [
-                    "error": error.localizedDescription,
-                    "error_code": (error as NSError).code
+                    "error": nsError.localizedDescription,
+                    "error_code": nsError.code
                 ])
             }
         }
@@ -169,7 +202,13 @@ final class AISettingsViewModel: ObservableObject {
         purchaseError = nil
         
         await purchaseManager.restore()
+        try? await Task.sleep(nanoseconds: 200_000_000)
         syncPurchaseStateFromManager()
+        
+        if isPremium {
+            shouldDismissPurchaseSheet = true
+            NotificationCenter.default.post(name: Self.didUnlockPremiumNotification, object: nil)
+        }
         
         if isPremium {
             trackAnalytics(.restoreCompleted, parameters: [
@@ -183,6 +222,7 @@ final class AISettingsViewModel: ObservableObject {
     }
     
     // MARK: - Debug Helper (Remove in production)
+    // Debug-only: do not ship this in release builds
     #if DEBUG
     func resetPremiumStatus() {
         isPremium = false
@@ -268,3 +308,7 @@ final class AISettingsViewModel: ObservableObject {
     }
 }
 
+
+extension Notification.Name {
+    static let didUnlockPremium = AISettingsViewModel.didUnlockPremiumNotification
+}

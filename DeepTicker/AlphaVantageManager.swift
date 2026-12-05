@@ -200,7 +200,8 @@ class AlphaVantageManager: ObservableObject {
     }
 
     private let baseURL = "https://www.alphavantage.co/query"
-    private let apiKey = "E1ROYME4HFCB3C94"
+    // The key is the user's own, read from the Keychain; the app ships with none.
+    private var apiKey: String { SecureConfigurationManager.shared.alphaVantageAPIKey }
 }
 
 // MARK: - API Response Models
