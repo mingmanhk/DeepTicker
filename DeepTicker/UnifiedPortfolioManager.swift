@@ -168,8 +168,10 @@ final class UnifiedPortfolioManager: ObservableObject {
             var updated: [StockItem] = items
             for await result in group {
                 if let idx = updated.firstIndex(where: { $0.id == result.0 }) {
-                    updated[idx].currentPrice = result.1
-                    updated[idx].previousClose = result.2
+                    // A failed fetch returns nil; keep the last known price instead of erasing it.
+                    guard let current = result.1 else { continue }
+                    updated[idx].currentPrice = current
+                    updated[idx].previousClose = result.2 ?? updated[idx].previousClose
                     updated[idx].lastUpdated = Date()
                 }
             }
