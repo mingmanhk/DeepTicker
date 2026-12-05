@@ -2,8 +2,8 @@ import SwiftUI
 
 @main
 struct DeepTickerApp: App {
-    // Use consolidated portfolio manager
-    @StateObject private var portfolio: ConsolidatedPortfolioManager = ConsolidatedPortfolioManager.shared
+    // Single portfolio store shared by every tab
+    @StateObject private var portfolio: UnifiedPortfolioManager = UnifiedPortfolioManager.shared
     @StateObject private var settingsManager: SettingsManager = SettingsManager.shared
     @StateObject private var dataRefreshManager: DataRefreshManager = DataRefreshManager.shared
     @StateObject private var cacheManager: SmartCacheManager = SmartCacheManager.shared

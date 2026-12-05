@@ -4,7 +4,7 @@ import BackgroundTasks
 #endif
 
 struct RootTabView: View {
-    @EnvironmentObject var portfolioStore: ConsolidatedPortfolioManager
+    @EnvironmentObject var portfolioStore: UnifiedPortfolioManager
     @EnvironmentObject var dataRefreshManager: DataRefreshManager
     @Environment(\.scenePhase) private var scenePhase
 
@@ -69,7 +69,7 @@ struct RootTabView: View {
 
 #Preview {
     RootTabView()
-        .environmentObject(ConsolidatedPortfolioManager.shared)
+        .environmentObject(UnifiedPortfolioManager.shared)
         .environmentObject(DataRefreshManager.shared)
         .environmentObject(SettingsManager.shared)
 }
