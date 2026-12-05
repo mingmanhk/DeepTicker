@@ -1,5 +1,4 @@
 import SwiftUI
-import SwiftUI
 import UIKit
 
 struct ComprehensiveSettingsView: View {
@@ -12,6 +11,8 @@ struct ComprehensiveSettingsView: View {
         case upgrade = "Upgrade to Pro"
         case apiKeys = "Data & API Settings"
         case aiPrompts = "AI Prompt Templates"  
+        case tracking = "Tracking & Alerts"
+        case taskin = "Taskin"
         case supportFeedback = "Support & Feedback"
         
         var id: String { rawValue }
@@ -21,6 +22,8 @@ struct ComprehensiveSettingsView: View {
             case .upgrade: return "star.circle.fill"
             case .apiKeys: return "key"
             case .aiPrompts: return "brain.head.profile"
+            case .tracking: return "bell.badge"
+            case .taskin: return "flask"
             case .supportFeedback: return "envelope"
             }
         }
@@ -30,6 +33,8 @@ struct ComprehensiveSettingsView: View {
             case .upgrade: return .yellow
             case .apiKeys: return .blue
             case .aiPrompts: return .purple
+            case .tracking: return .green
+            case .taskin: return .teal
             case .supportFeedback: return .orange
             }
         }
@@ -110,17 +115,23 @@ struct ComprehensiveSettingsView: View {
         case .apiKeys:
             if aiSettings.isPremium {
                 let validAICount = AIProvider.allCases.filter { configManager.isAPIKeyValid(for: $0) }.count
-                let totalProviders = AIProvider.allCases.count + 1 // +1 for Alpha Vantage
+                let totalProviders = AIProvider.allCases.count + 2 // +2 for Alpha Vantage and Yahoo Finance
                 let validAV = configManager.isAlphaVantageKeyValid ? 1 : 0
-                return "\(validAICount + validAV)/\(totalProviders) providers configured"
+                let validYahoo = configManager.isYahooFinanceKeyValid ? 1 : 0
+                return "\(validAICount + validAV + validYahoo)/\(totalProviders) providers configured"
             } else {
-                // Free: Only DeepSeek + Alpha Vantage
+                // Free: Only DeepSeek + Alpha Vantage + Yahoo Finance
                 let validDeepSeek = configManager.isAPIKeyValid(for: .deepSeek) ? 1 : 0
                 let validAV = configManager.isAlphaVantageKeyValid ? 1 : 0
-                return "\(validDeepSeek + validAV)/2 free providers configured"
+                let validYahoo = configManager.isYahooFinanceKeyValid ? 1 : 0
+                return "\(validDeepSeek + validAV + validYahoo)/3 free providers configured"
             }
         case .aiPrompts:
             return aiSettings.isPremium ? "Customize AI analysis prompts" : "Pro required for custom prompts"
+        case .tracking:
+            return "Alerts, AI spending and saved history"
+        case .taskin:
+            return "Free Strategy Lab data and more tools"
         case .supportFeedback:
             return "Get help and share your feedback"
         }
@@ -135,6 +146,12 @@ struct ComprehensiveSettingsView: View {
             apiKeysSection
         case .aiPrompts:
             aiPromptsSection
+        case .tracking:
+            NavigationLink(destination: MonitoringSettingsView()) {
+                Label("Alerts, AI spending and history", systemImage: "slider.horizontal.3")
+            }
+        case .taskin:
+            TaskinInfoView()
         case .supportFeedback:
             supportFeedbackSection
         }
@@ -185,8 +202,8 @@ struct ComprehensiveSettingsView: View {
     
     @ViewBuilder
     private var apiKeysSection: some View {
-        // Free users: Only Alpha Vantage and DeepSeek
-        // Pro users: All AI providers + Alpha Vantage
+        // Free users: Only Alpha Vantage, Yahoo Finance, and DeepSeek
+        // Pro users: All AI providers + Alpha Vantage + Yahoo Finance
         
         // Alpha Vantage API Key (always available - free + pro)
         apiKeyInputRow(
@@ -196,6 +213,17 @@ struct ComprehensiveSettingsView: View {
             apiKey: $configManager.alphaVantageAPIKey,
             isValid: configManager.isAlphaVantageKeyValid,
             getKeyURL: URL(string: "https://www.alphavantage.co/support/#api-key")!,
+            isLocked: false
+        )
+        
+        // Yahoo Finance API Key (always available - free + pro)
+        apiKeyInputRow(
+            title: "Yahoo Finance (RapidAPI)",
+            icon: "chart.bar.doc.horizontal",
+            iconColor: .purple,
+            apiKey: $configManager.yahooFinanceAPIKey,
+            isValid: configManager.isYahooFinanceKeyValid,
+            getKeyURL: URL(string: "https://rapidapi.com/apidojo/api/yahoo-finance1")!,
             isLocked: false
         )
         
@@ -579,7 +607,7 @@ struct ComprehensiveSettingsView: View {
                 Spacer()
             }
             
-            Text("victor.lam@pinkkamii.com")
+            Text("support@taskin.app")
                 .font(.caption)
                 .foregroundStyle(.blue)
                 .padding(.leading, 28) // Align with text above
@@ -596,7 +624,7 @@ struct ComprehensiveSettingsView: View {
         
         let subject = "Feedback for Investment Portfolio App"
         let body = """
-        Hi Victor,
+        Hi,
         
         I'd like to share some feedback about your Investment Portfolio app:
         
@@ -612,14 +640,14 @@ struct ComprehensiveSettingsView: View {
         let encodedSubject = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         let encodedBody = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         
-        let mailtoString = "mailto:victor.lam@pinkkamii.com?subject=\(encodedSubject)&body=\(encodedBody)"
+        let mailtoString = "mailto:support@taskin.app?subject=\(encodedSubject)&body=\(encodedBody)"
         
         if let mailtoURL = URL(string: mailtoString) {
             if UIApplication.shared.canOpenURL(mailtoURL) {
                 UIApplication.shared.open(mailtoURL, options: [:], completionHandler: nil)
             } else {
                 // Fallback: copy email to clipboard and show alert
-                UIPasteboard.general.string = "victor.lam@pinkkamii.com"
+                UIPasteboard.general.string = "support@taskin.app"
                 // You could show an alert here saying "Email address copied to clipboard"
                 print("Email app not available. Email address copied to clipboard.")
             }
@@ -631,16 +659,6 @@ struct ComprehensiveSettingsView: View {
         configManager.updatePromptTemplate(DefaultPromptTemplates.summaryRisk, for: .risk)
         configManager.updatePromptTemplate(DefaultPromptTemplates.stockInsight, for: .prediction)
         configManager.updatePromptTemplate(DefaultPromptTemplates.marketBriefing, for: .portfolio)
-    }
-    
-    private func testAPIConnections() async {
-        // Implementation would test each configured API
-        print("Testing API connections...")
-    }
-    
-    private func exportSettings() {
-        // Implementation would export settings to file
-        print("Exporting settings...")
     }
 }
 

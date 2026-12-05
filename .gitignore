@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+DerivedData/
+build/
+*.xcuserstate
+*.moved-aside
+
+# Secrets: API keys live in the Keychain, never in the repo
+Secrets.plist
+*.xcconfig.local
+.env*
+
+# Swift Package Manager
+.build/
+.swiftpm/

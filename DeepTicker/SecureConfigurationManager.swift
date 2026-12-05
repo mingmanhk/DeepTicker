@@ -58,6 +58,13 @@ class SecureConfigurationManager: ObservableObject {
             UserDefaults.standard.set(rapidAPIKey, forKey: "rapidAPIKey")
         }
     }
+    @Published var yahooFinanceAPIKey: String = "" {
+        didSet {
+            guard !isUpdatingFromKeychain else { return }
+            print("🔑 [didSet] Yahoo Finance API key changed, saving to keychain")
+            saveToKeychain(yahooFinanceAPIKey, account: ConfigKey.yahooFinanceAPI.keychainAccount)
+        }
+    }
     
     // MARK: - AI Prompt Templates (Editable)
     @Published var analyzeProfitConfidencePrompt: String = ""
@@ -73,6 +80,7 @@ class SecureConfigurationManager: ObservableObject {
         case qwenAPI = "QWEN_API_KEY"
         case alphaVantageAPI = "ALPHA_VANTAGE_API_KEY"
         case rapidAPI = "RAPID_API_KEY"
+        case yahooFinanceAPI = "YAHOO_FINANCE_API_KEY"
         
         var keychainAccount: String { "DeepTicker.\(rawValue)" }
         var displayName: String {
@@ -83,6 +91,7 @@ class SecureConfigurationManager: ObservableObject {
             case .qwenAPI: return "Qwen"
             case .alphaVantageAPI: return "Alpha Vantage"
             case .rapidAPI: return "RapidAPI"
+            case .yahooFinanceAPI: return "Yahoo Finance"
             }
         }
     }
@@ -138,6 +147,15 @@ class SecureConfigurationManager: ObservableObject {
     /// Check if RapidAPI key is valid
     var isRapidAPIKeyValid: Bool {
         let key = rapidAPIKey
+        return !key.isEmpty &&
+               !key.hasPrefix("REPLACE_") &&
+               !key.hasPrefix("your_") &&
+               !key.contains("PLACEHOLDER")
+    }
+    
+    /// Check if Yahoo Finance API key is valid
+    var isYahooFinanceKeyValid: Bool {
+        let key = yahooFinanceAPIKey
         return !key.isEmpty &&
                !key.hasPrefix("REPLACE_") &&
                !key.hasPrefix("your_") &&
@@ -246,6 +264,12 @@ class SecureConfigurationManager: ObservableObject {
         UserDefaults.standard.set(key, forKey: "rapidAPIKey")
     }
     
+    /// Update Yahoo Finance API key
+    func updateYahooFinanceAPIKey(_ key: String) {
+        yahooFinanceAPIKey = key
+        saveToKeychain(key, account: ConfigKey.yahooFinanceAPI.keychainAccount)
+    }
+    
     /// Update prompt template
     func updatePromptTemplate(_ prompt: String, for type: PromptType) {
         switch type {
@@ -287,6 +311,7 @@ class SecureConfigurationManager: ObservableObject {
             case .qwenAPI: qwenAPIKey = key
             case .alphaVantageAPI: alphaVantageAPIKey = key
             case .rapidAPI: rapidAPIKey = key
+            case .yahooFinanceAPI: yahooFinanceAPIKey = key
             }
         }
         
@@ -339,6 +364,8 @@ class SecureConfigurationManager: ObservableObject {
         case .rapidAPI:
             // RapidAPI is stored in UserDefaults, not keychain
             return UserDefaults.standard.string(forKey: "rapidAPIKey")
+        case .yahooFinanceAPI:
+            settingsManagerAccount = "com.example.DeepTicker.yahooFinanceAPIKey"
         }
         
         return KeychainHelper.standard.read(service: settingsManagerService, account: settingsManagerAccount)
@@ -364,6 +391,8 @@ class SecureConfigurationManager: ObservableObject {
             // RapidAPI uses UserDefaults
             UserDefaults.standard.set(key, forKey: "rapidAPIKey")
             return
+        case .yahooFinanceAPI:
+            settingsManagerAccount = "com.example.DeepTicker.yahooFinanceAPIKey"
         }
         
         if key.isEmpty {

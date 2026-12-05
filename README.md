@@ -27,6 +27,22 @@ Configure API keys, prompts, and data sources.
 - **Performance Analytics**: Daily gains/losses, total returns, and portfolio health
 - **Smart Caching**: Efficient data management for optimal performance
 
+### Strategy Lab and market brief (free, no API key)
+- **Live paper-trading accounts** from [taskin.app/strategy-lab](https://taskin.app/strategy-lab), ranked against buy-and-hold SPY
+- **Daily AI market brief** written once on Taskin's servers and shared by every user
+- **Your holdings, matched on the device** against each account's positions, next-day orders and the brief
+- **Offline-friendly**: responses are saved with their ETag, revalidated only after they expire, and shown from the saved copy when the network is down
+
+### Performance tracking and alerts
+- **Performance over time**: one snapshot a day, charted against SPY, with drawdown and 7/30-day change
+- **Alerts**: large daily moves, a fall from the portfolio's peak, and holdings that appear in Strategy Lab plans or the market brief
+- **Optional notifications**, off until you turn them on
+
+### AI spending control
+- AI requests are billed to your own key, so the app reuses a result until an interval you choose has passed (12 hours by default) or your holdings change
+- Refreshing prices never triggers AI requests on its own schedule; tapping refresh on the AI Insights tab always runs a new analysis
+- Settings → Tracking & Alerts shows how many requests ran and how many were saved today
+
 ### AI-Powered Insights
 - **Multiple AI Providers**: Choose from DeepSeek, OpenAI, Qwen, or OpenRouter
 - **Custom Prompts**: Personalize AI analysis with custom prompt templates
@@ -51,29 +67,27 @@ Configure API keys, prompts, and data sources.
 ## 🚀 Getting Started
 
 ### Prerequisites
-- iOS 16.0 or later
-- Xcode 15.0 or later (for development)
-- Swift 5.9 or later
+- iOS 26.0 or later
+- Xcode 26 or later (for development)
 
 ### Quick Start
 1. Clone the repo and open in Xcode
-2. Add your DeepSeek API key in-app (Settings → API Keys) or in Secrets.plist
-3. Add at least one stock in My Investment
-4. Open AI Insights — DeepSeek auto-selects if the key is valid
-5. Tap Refresh to fetch the latest analysis
+2. Open the Strategy Lab tab. It works straight away, with no key
+3. To track your own holdings, add a market-data key in-app (Settings → Data & API Settings), then add a stock in My Investment
+4. For AI analysis of your holdings, add an AI provider key the same way and open AI Insights
 
 ### API Keys Setup
-DeepTicker requires API keys from third-party services. You can configure these in the app settings or via configuration files:
+The app ships with no API keys. The Strategy Lab tab needs none. Prices and AI analysis for your own holdings use keys you supply; they are stored in the iOS Keychain and never committed to this repository (`Secrets.plist` is git-ignored; see `docs/Secrets.plist.template`).
 
-#### Required Keys
+#### For prices (one is enough)
 - **Alpha Vantage**: Stock market data ([Get Your Key](https://www.alphavantage.co/support/#api-key))
-- **DeepSeek**: Primary AI analysis provider ([Get Your Key](https://platform.deepseek.com/api_keys))
+- **RapidAPI (Yahoo Finance)**: Alternative market data ([Get Your Key](https://rapidapi.com/hub))
 
-#### Optional Keys
+#### For AI analysis (optional)
+- **DeepSeek**: Primary AI analysis provider ([Get Your Key](https://platform.deepseek.com/api_keys))
 - **OpenAI**: Alternative AI provider ([Get Your Key](https://platform.openai.com/api-keys))
 - **Qwen**: Alibaba's AI model ([Get Your Key](https://modelstudio.console.alibabacloud.com/#/api-key))
 - **OpenRouter**: Multi-model AI access ([Get Your Key](https://openrouter.ai/settings/keys))
-- **RapidAPI**: Additional market data ([Get Your Key](https://rapidapi.com/hub))
 
 You can also set keys as environment variables for development (Product → Scheme → Edit Scheme… → Arguments → Environment Variables).
 
@@ -106,6 +120,7 @@ Default selection: If a valid DeepSeek key is present, DeepSeek is auto-selected
 - **Local-First**: All portfolio data stored securely on your device
 - **Keychain Security**: API keys protected with iOS Keychain
 - **No Server Uploads**: Portfolio data and positions are never transmitted to our servers. Only essential requests are sent to third-party APIs for market data and AI analysis.
+- **Taskin data is download-only**: the app fetches the same public Strategy Lab and market-brief data for everyone and compares it with your holdings on the device.
 - **No Tracking**: Zero collection of personal data
 - **Full Control**: Complete ownership of your financial information
 
@@ -113,9 +128,18 @@ Default selection: If a valid DeepSeek key is present, DeepSeek is auto-selected
 
 For support, bug reports, and feature requests, feel free to reach out to the developer:
 
-- **Primary Contact:** victor.lam@pinkkamii.com
+- **Primary Contact:** support@taskin.app
 - You can also open issues or discussions on GitHub for bugs, suggestions, or to collaborate.
 - Your feedback is greatly appreciated and helps shape future releases of DeepTicker.
 - For prompt or data-related feature requests or privacy concerns, please contact directly.
 
-*Last Updated: November 13, 2025*
+## 🧪 Development
+
+```sh
+xcodebuild -project DeepTicker.xcodeproj -scheme DeepTicker \
+  -destination 'platform=iOS Simulator,name=iPhone 17' test
+```
+
+Unit tests cover the Taskin client (caching, ETag revalidation, offline fallback), holdings matching, performance maths, alert rules and the AI cost policy.
+
+*Last Updated: December 5, 2026*

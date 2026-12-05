@@ -1,5 +1,5 @@
 // StockPriceService.swift
-// Provides a unified stock price service with Alpha Vantage primary and cached data as fallback.
+// Provides a unified stock price service with Yahoo Finance primary, Alpha Vantage secondary, and cached data as fallback.
 
 import Foundation
 import Combine
@@ -14,14 +14,16 @@ struct StockQuote: Sendable {
     let isFromCache: Bool
     
     enum DataSource: String, CaseIterable, Sendable, Codable {
+        case yahooFinance = "Yahoo Finance"
         case alphaVantage = "Alpha Vantage"
         case cache = "Cached Data"
         
         var displayName: String { rawValue }
         var priority: Int {
             switch self {
-            case .alphaVantage: return 0
-            case .cache: return 1
+            case .yahooFinance: return 0
+            case .alphaVantage: return 1
+            case .cache: return 2
             }
         }
     }
@@ -47,72 +49,51 @@ protocol StockPriceProviding: Sendable {
     func searchSymbol(_ query: String, timeout: TimeInterval) async throws -> [SymbolSearchResult]
 }
 
-// MARK: - Alpha Vantage Adapter with Enhanced Error Handling
-final class AlphaVantageAdapter: StockPriceProviding {
+// MARK: - Multi-Source Adapter (Yahoo → Alpha Vantage → Cache)
+final class MultiSourceStockPriceAdapter: StockPriceProviding {
+    private let multiSourceAPI = MultiSourceFinanceAPI.shared
+    
     func fetchStockPrice(symbol: String, timeout: TimeInterval = 10.0) async throws -> StockQuote {
-        print("🟢 Alpha Vantage: Fetching price for \(symbol)...")
-        let service = AlphaVantageService()
-        do {
-            let stock = try await withTimeout(timeout) {
-                try await service.fetchStockPrice(symbol: symbol)
-            }
-            
-            print("✅ Alpha Vantage: Success! Price: $\(String(format: "%.2f", stock.currentPrice))")
-            
-            return StockQuote(
-                currentPrice: stock.currentPrice,
-                previousClose: stock.previousClose,
-                dataSource: .alphaVantage,
-                timestamp: Date(),
-                isFromCache: false
-            )
-        } catch is CancellationError {
-            print("🔴 Alpha Vantage: Request timed out")
-            throw ServiceError(
-                message: "Alpha Vantage request timed out",
-                dataSource: .alphaVantage,
-                underlyingError: nil
-            )
-        } catch {
-            print("🔴 Alpha Vantage: Failed - \(error.localizedDescription)")
-            throw ServiceError(
-                message: "Alpha Vantage service failed: \(error.localizedDescription)",
-                dataSource: .alphaVantage,
-                underlyingError: error
+        print("🔄 Multi-Source Adapter: Fetching price for \(symbol)...")
+        
+        let unifiedQuote = try await multiSourceAPI.fetchStockPrice(symbol: symbol)
+        
+        return StockQuote(
+            currentPrice: unifiedQuote.currentPrice,
+            previousClose: unifiedQuote.previousClose,
+            dataSource: mapDataSource(unifiedQuote.dataSource),
+            timestamp: unifiedQuote.timestamp,
+            isFromCache: unifiedQuote.isFromCache
+        )
+    }
+    
+    func searchSymbol(_ query: String, timeout: TimeInterval = 10.0) async throws -> [SymbolSearchResult] {
+        print("🔍 Multi-Source Adapter: Searching for '\(query)'...")
+        
+        let unifiedResults = try await multiSourceAPI.searchSymbol(query)
+        
+        return unifiedResults.map { result in
+            SymbolSearchResult(
+                symbol: result.symbol,
+                name: result.name,
+                dataSource: mapDataSource(result.dataSource)
             )
         }
     }
-
-    func searchSymbol(_ query: String, timeout: TimeInterval = 10.0) async throws -> [SymbolSearchResult] {
-        let service = AlphaVantageService()
-        do {
-            let results = try await withTimeout(timeout) {
-                try await service.searchSymbol(query)
-            }
-            return results.map { 
-                SymbolSearchResult(
-                    symbol: $0.symbol, 
-                    name: $0.name,
-                    dataSource: .alphaVantage
-                ) 
-            }
-        } catch is CancellationError {
-            throw ServiceError(
-                message: "Alpha Vantage search timed out",
-                dataSource: .alphaVantage,
-                underlyingError: nil
-            )
-        } catch {
-            throw ServiceError(
-                message: "Alpha Vantage search failed: \(error.localizedDescription)",
-                dataSource: .alphaVantage,
-                underlyingError: error
-            )
+    
+    private func mapDataSource(_ source: FinanceAPISource) -> StockQuote.DataSource {
+        switch source {
+        case .yahooFinance:
+            return .yahooFinance
+        case .alphaVantage:
+            return .alphaVantage
+        case .cache:
+            return .cache
         }
     }
 }
 
-// MARK: - Enhanced Default Service with Alpha Vantage Only
+// MARK: - Enhanced Default Service with Multi-Source Support
 @MainActor
 final class DefaultStockPriceService: ObservableObject, StockPriceProviding {
     private let primary: StockPriceProviding
@@ -133,13 +114,15 @@ final class DefaultStockPriceService: ObservableObject, StockPriceProviding {
         maxRetries: Int = 3,
         baseTimeout: TimeInterval = 10.0
     ) {
-        self.primary = primary ?? AlphaVantageAdapter()
+        // Use MultiSourceStockPriceAdapter as default (Yahoo → Alpha Vantage → Cache)
+        self.primary = primary ?? MultiSourceStockPriceAdapter()
         self.marketSignalProvider = marketSignalProvider ?? MockMarketSignalService()
         self.cache = SmartCacheManager.shared
         self.maxRetries = maxRetries
         self.baseTimeout = baseTimeout
         
-        print("✅ Stock Price Service initialized with Alpha Vantage")
+        print("✅ Stock Price Service initialized with Multi-Source API")
+        print("   Priority: Yahoo Finance → Alpha Vantage → Cache")
     }
 
     func fetchStockPrice(symbol: String, timeout: TimeInterval = 10.0) async throws -> StockQuote {
@@ -147,18 +130,18 @@ final class DefaultStockPriceService: ObservableObject, StockPriceProviding {
         
         print("📊 Fetching stock price for: \(symbol)")
         
-        // Attempt Alpha Vantage
+        // Attempt primary service (Multi-Source API)
         do {
             let quote = try await retryWithExponentialBackoff(maxRetries: maxRetries) {
                 try await self.primary.fetchStockPrice(symbol: symbol, timeout: timeout)
             }
             
             await cacheQuote(quote, key: cacheKey)
-            updateStatus(dataSource: .alphaVantage, error: nil)
+            updateStatus(dataSource: quote.dataSource, error: nil)
             return quote
             
         } catch {
-            print("🔴 Alpha Vantage failed for \(symbol): \(error.localizedDescription)")
+            print("🔴 Primary service failed for \(symbol): \(error.localizedDescription)")
         }
         
         // Final fallback: Use cached data if available
@@ -178,7 +161,7 @@ final class DefaultStockPriceService: ObservableObject, StockPriceProviding {
         }
         
         let error = ServiceError(
-            message: "Alpha Vantage failed and no cached data available for \(symbol)",
+            message: "All data sources failed and no cached data available for \(symbol)",
             dataSource: nil,
             underlyingError: nil
         )
@@ -192,7 +175,7 @@ final class DefaultStockPriceService: ObservableObject, StockPriceProviding {
         
         do {
             let results = try await primary.searchSymbol(query, timeout: timeout)
-            updateStatus(dataSource: .alphaVantage, error: nil)
+            updateStatus(dataSource: results.first?.dataSource ?? .yahooFinance, error: nil)
             return results
         } catch {
             let serviceError = ServiceError(
@@ -275,8 +258,8 @@ final class DefaultStockPriceService: ObservableObject, StockPriceProviding {
             timestamp: quote.timestamp
         )
         
-        // Cache for 10 minutes for Alpha Vantage data
-        let cacheExpiry: TimeInterval = 600
+        // Cache for 5 minutes for live data, 1 hour for cached data
+        let cacheExpiry: TimeInterval = quote.isFromCache ? 3600 : 300
         await cache.set(key, value: cachedQuote, expiry: cacheExpiry)
     }
 }

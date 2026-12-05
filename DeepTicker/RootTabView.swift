@@ -8,10 +8,14 @@ struct RootTabView: View {
     @EnvironmentObject var dataRefreshManager: DataRefreshManager
     @Environment(\.scenePhase) private var scenePhase
 
+    /// `-initialTab 2` on the command line opens a given tab, for screenshots and UI tests.
+    @State private var selectedTab = UserDefaults.standard.integer(forKey: "initialTab")
+
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             ModernMyInvestmentTab()
                 .environmentObject(portfolioStore)
+                .tag(0)
                 .tabItem {
                     Image(systemName: "chart.line.uptrend.xyaxis")
                         .font(AppDesignSystem.Typography.footnote)
@@ -22,6 +26,7 @@ struct RootTabView: View {
             EnhancedAIInsightsTab()
                 .environmentObject(portfolioStore)
                 .environmentObject(SettingsManager.shared)
+                .tag(1)
                 .tabItem {
                     Image(systemName: "bolt.horizontal.fill")
                         .font(AppDesignSystem.Typography.footnote)
@@ -29,7 +34,17 @@ struct RootTabView: View {
                         .font(AppDesignSystem.Typography.caption2)
                 }
 
+            StrategyLabTab()
+                .tag(2)
+                .tabItem {
+                    Image(systemName: "flask")
+                        .font(AppDesignSystem.Typography.footnote)
+                    Text("Strategy Lab")
+                        .font(AppDesignSystem.Typography.caption2)
+                }
+
             ComprehensiveSettingsView()
+                .tag(3)
                 .tabItem {
                     Image(systemName: "gear")
                         .font(AppDesignSystem.Typography.footnote)

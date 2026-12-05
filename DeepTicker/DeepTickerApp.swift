@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct DeepTickerApp: App {
-    // Use explicit types to avoid ambiguity
+    // Single portfolio store shared by every tab
     @StateObject private var portfolio: UnifiedPortfolioManager = UnifiedPortfolioManager.shared
     @StateObject private var settingsManager: SettingsManager = SettingsManager.shared
     @StateObject private var dataRefreshManager: DataRefreshManager = DataRefreshManager.shared
@@ -16,6 +16,12 @@ struct DeepTickerApp: App {
                 .environmentObject(dataRefreshManager)
                 .environmentObject(cacheManager)
                 .task {
+                    // Record a daily performance point and check alerts after each price refresh.
+                    PerformanceTracker.shared.start()
+                    // Free Taskin data; served from the saved copy unless it has expired.
+                    await StrategyLabStore.shared.load()
+                }
+                .task {
                     // Initialize background refresh scheduling
                     dataRefreshManager.scheduleBackgroundRefresh()
                     
@@ -27,4 +33,3 @@ struct DeepTickerApp: App {
         }
     }
 }
-

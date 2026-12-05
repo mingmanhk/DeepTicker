@@ -27,7 +27,7 @@ struct EnhancedAIInsightsTab: View {
     @ObservedObject private var configManager = SecureConfigurationManager.shared
     @StateObject private var aiService = MultiProviderAIService()
     @StateObject private var marketingBriefingManager = MarketingBriefingManager.shared
-    @ObservedObject private var dataManager = DataManager.shared
+    // FIXED: Use UnifiedPortfolioManager to match My Investment tab
     @ObservedObject private var portfolioManager = UnifiedPortfolioManager.shared
     @EnvironmentObject var settingsManager: SettingsManager
     
@@ -36,6 +36,7 @@ struct EnhancedAIInsightsTab: View {
     // State to track if initial load has completed
     @State private var hasInitiallyLoaded = false
     @State private var isViewVisible = false
+    @State private var lastAvoidedCount: Date?
     
     // AI Provider Selection States
     @State private var selectedProvider: AIProvider?
@@ -47,12 +48,10 @@ struct EnhancedAIInsightsTab: View {
     @State private var providerLastRefreshTimes: [AIProvider: Date] = [:]
     
     // Today AI Summary States
-    @State private var todaySummary: TodayAISummary?
     @State private var isSummaryLoading = false
     @State private var summaryLastUpdate: Date?
     
     // AI Stock Insight States
-    @State private var stockInsights: [String: AIStockInsight] = [:]
     @State private var isStockInsightsLoading = false
     @State private var stockInsightsLastUpdate: Date?
     @State private var isMarketingBriefingCollapsed = false
@@ -76,11 +75,28 @@ struct EnhancedAIInsightsTab: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("AI Insights")
+                .navigationTitle("")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         ToolbarAppIconView(showAppName: true)
                     }
+                    
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 2) {
+                            Text("AI Insights")
+                                .font(.title2)
+                                .fontWeight(.bold)
+                                .foregroundStyle(.primary)
+                            
+                            if let provider = selectedProvider, let lastRefresh = providerLastRefreshTimes[provider] {
+                                Text("Updated \(lastRefresh, style: .relative)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    
                     ToolbarItem(placement: .topBarTrailing) {
                         masterRefreshButton
                     }
@@ -96,7 +112,7 @@ struct EnhancedAIInsightsTab: View {
                     // Smart auto-refresh when provider changes
                     await handleProviderChange()
                 }
-                .task(id: [dataManager.portfolio.count, portfolioManager.items.count].description) {
+                .task(id: portfolioManager.items.count) {
                     // Refresh when portfolio changes (only if view is visible and initialized)
                     if hasInitiallyLoaded && isViewVisible {
                         print("🔄 [Portfolio Changed] Triggering refresh")
@@ -108,6 +124,10 @@ struct EnhancedAIInsightsTab: View {
                 }
                 .onAppear {
                     print("👁️ [OnAppear] View appeared")
+                    print("📊 [OnAppear] Portfolio items count: \(portfolioManager.items.count)")
+                    print("📊 [OnAppear] Portfolio symbols: \(portfolioManager.items.map { $0.symbol })")
+                    print("📊 [OnAppear] Available providers: \(availableProviders.map { $0.displayName })")
+                    print("📊 [OnAppear] Selected provider: \(selectedProvider?.displayName ?? "None")")
                     isViewVisible = true
                     
                     // Auto-select provider if needed
@@ -231,7 +251,12 @@ struct EnhancedAIInsightsTab: View {
                 isLoading: isSummaryLoading || (selectedProvider.map { providerLoadingStates[$0] ?? false } ?? false)
             )
             
-            if let selectedProvider = selectedProvider, let providerSummary = providerTodaySummaries[selectedProvider] {
+            if isSummaryLoading || (selectedProvider.map { providerLoadingStates[$0] ?? false } ?? false) {
+                LoadingView(message: "Analyzing portfolio...")
+                    .padding(AppDesignSystem.Spacing.md)
+                    .background(.regularMaterial)
+                    .cornerRadius(AppDesignSystem.CornerRadius.md)
+            } else if let selectedProvider = selectedProvider, let providerSummary = providerTodaySummaries[selectedProvider] {
                 VStack(alignment: .leading, spacing: AppDesignSystem.Spacing.md) {
                     todaySummaryContent(summary: providerSummary)
                     if let text = providerSummaries[selectedProvider] {
@@ -240,18 +265,11 @@ struct EnhancedAIInsightsTab: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            } else if let summary = todaySummary {
-                todaySummaryContent(summary: summary)
-            } else if isSummaryLoading || (selectedProvider.map { providerLoadingStates[$0] ?? false } ?? false) {
-                LoadingView(message: "Analyzing portfolio...")
-                    .padding(AppDesignSystem.Spacing.md)
-                    .background(.regularMaterial)
-                    .cornerRadius(AppDesignSystem.CornerRadius.md)
             } else {
                 EmptyStateView(
                     icon: "chart.bar.doc.horizontal",
                     title: "Portfolio AI Summary",
-                    message: portfolioManager.items.isEmpty && dataManager.portfolio.isEmpty ?
+                    message: portfolioManager.items.isEmpty ?
                              "Add stocks to your portfolio to generate an AI summary." :
                              "Tap the refresh button to generate today's AI summary."
                 )
@@ -316,10 +334,14 @@ struct EnhancedAIInsightsTab: View {
     // MARK: - AI Stock Insight Panel
     
     private var sortedInsights: [AIStockInsight] {
-        let insightsSource = selectedProvider.flatMap { providerStockInsights[$0]?.values } ?? stockInsights.values
-        let insights = Array(insightsSource)
+        guard let provider = selectedProvider,
+              let insights = providerStockInsights[provider] else {
+            return []
+        }
         
-        return insights.sorted { lhs, rhs in
+        let insightsArray = Array(insights.values)
+        
+        return insightsArray.sorted { lhs, rhs in
             let comparison: Bool
             switch sortColumn {
             case .symbol: comparison = lhs.symbol < rhs.symbol
@@ -345,7 +367,7 @@ struct EnhancedAIInsightsTab: View {
                     isLoading: isStockInsightsLoading || (selectedProvider.map { providerLoadingStates[$0] ?? false } ?? false)
                 )
                 
-                let insights = selectedProvider.flatMap { providerStockInsights[$0] } ?? stockInsights
+                let insights = selectedProvider.flatMap { providerStockInsights[$0] } ?? [:]
                 
                 if !insights.isEmpty {
                     VStack(spacing: AppDesignSystem.Spacing.md) {
@@ -370,7 +392,7 @@ struct EnhancedAIInsightsTab: View {
                     EmptyStateView(
                         icon: "tablecells",
                         title: "Stock Insights Table",
-                        message: portfolioManager.items.isEmpty && dataManager.portfolio.isEmpty ?
+                        message: portfolioManager.items.isEmpty ?
                                  "Add stocks to your portfolio for individual AI insights." :
                                  "Tap the refresh button to generate AI insights for each stock."
                     )
@@ -547,7 +569,7 @@ struct EnhancedAIInsightsTab: View {
             HStack(spacing: AppDesignSystem.Spacing.sm) {
                 Image(systemName: icon)
                     .font(.callout)
-                    .foregroundStyle(.purple)
+                    .foregroundStyle(selectedProvider?.primaryColor ?? .purple)
                     .frame(width: 20)
                 Text(title)
                     .font(AppDesignSystem.Typography.subheadline)
@@ -589,6 +611,8 @@ struct EnhancedAIInsightsTab: View {
         }
         
         print("🔄 [Provider Change] Provider changed to: \(provider.displayName)")
+        print("🔄 [Provider Change] Current portfolio items: \(portfolioManager.items.count)")
+        print("🔄 [Provider Change] Portfolio symbols: \(getPortfolioSymbols())")
         
         // Check if we need to refresh data for this provider
         let needsRefresh = shouldRefreshProvider(provider)
@@ -599,6 +623,8 @@ struct EnhancedAIInsightsTab: View {
             hasInitiallyLoaded = true
         } else {
             print("✅ [Provider Change] Using cached data (still fresh)")
+            print("✅ [Provider Change] Cached summary exists: \(providerTodaySummaries[provider] != nil)")
+            print("✅ [Provider Change] Cached insights count: \(providerStockInsights[provider]?.count ?? 0)")
             hasInitiallyLoaded = true
         }
     }
@@ -630,40 +656,107 @@ struct EnhancedAIInsightsTab: View {
             providerStockInsights.removeValue(forKey: provider)
             providerMarketingBriefings.removeValue(forKey: provider)
             providerLastRefreshTimes.removeValue(forKey: provider)
+            AIInsightSnapshotStore.clear(provider: provider)
+        } else if !shouldRefreshProvider(provider) {
+            // Automatic refreshes follow the AI cost policy; only a manual refresh always runs.
+            return
         }
         
         await generateAIInsights(for: provider)
     }
+
+    // MARK: - AI cost control
+
+    /// Policy key for "this provider's analysis of these holdings".
+    private func insightKey(for provider: AIProvider) -> String {
+        "aitab.\(provider.rawValue)." + AICostPolicy.signature(symbols: getPortfolioSymbols())
+    }
+
+    /// After a relaunch the tab starts empty; bring back the saved result for the same holdings.
+    private func restoreSavedInsights(for provider: AIProvider) {
+        guard providerTodaySummaries[provider] == nil,
+              providerStockInsights[provider]?.isEmpty ?? true,
+              let snapshot = AIInsightSnapshotStore.load(
+                provider: provider,
+                signature: AICostPolicy.signature(symbols: getPortfolioSymbols())
+              ) else { return }
+        providerSummaries[provider] = snapshot.summaryText
+        providerTodaySummaries[provider] = snapshot.todaySummary
+        providerStockInsights[provider] = snapshot.stockInsights
+        providerMarketingBriefings[provider] = snapshot.briefing
+        providerLastRefreshTimes[provider] = snapshot.refreshedAt
+    }
+
+    private func saveInsights(for provider: AIProvider, symbols: [String]) {
+        let insights = providerStockInsights[provider] ?? [:]
+        guard providerTodaySummaries[provider] != nil || !insights.isEmpty else { return }
+        AIInsightSnapshotStore.save(
+            AIInsightSnapshot(
+                signature: AICostPolicy.signature(symbols: symbols),
+                refreshedAt: Date(),
+                summaryText: providerSummaries[provider],
+                todaySummary: providerTodaySummaries[provider],
+                stockInsights: insights,
+                briefing: providerMarketingBriefings[provider]
+            ),
+            provider: provider
+        )
+        // One request per holding, plus the portfolio summary and the briefing.
+        AICostPolicy.shared.recordRun(insightKey(for: provider), calls: symbols.count + 2)
+    }
     
     /// Check if provider data should be refreshed
     private func shouldRefreshProvider(_ provider: AIProvider) -> Bool {
-        // Always refresh if no data exists
-        guard let lastRefresh = providerLastRefreshTimes[provider],
-              providerTodaySummaries[provider] != nil else {
-            print("📊 [Should Refresh] No data exists for \(provider.displayName)")
-            return true
+        restoreSavedInsights(for: provider)
+        let policy = AICostPolicy.shared
+        let hasData = providerTodaySummaries[provider] != nil
+            || !(providerStockInsights[provider]?.isEmpty ?? true)
+
+        // Nothing to show yet: run once, unless the user chose manual-only.
+        guard hasData else { return policy.interval != .manual }
+
+        if policy.isDue(insightKey(for: provider)) { return true }
+
+        // The old rule re-ran the analysis whenever the data was over five minutes old.
+        // Count what that would have cost, at most once per five minutes.
+        if let lastRefresh = providerLastRefreshTimes[provider],
+           Date().timeIntervalSince(lastRefresh) > 300,
+           Date().timeIntervalSince(lastAvoidedCount ?? .distantPast) > 300 {
+            lastAvoidedCount = Date()
+            policy.recordAvoided(calls: getPortfolioSymbols().count + 2)
         }
-        
-        // Refresh if data is older than 5 minutes
-        let cacheExpirationInterval: TimeInterval = 5 * 60 // 5 minutes
-        let isStale = Date().timeIntervalSince(lastRefresh) > cacheExpirationInterval
-        
-        if isStale {
-            print("📊 [Should Refresh] Data is stale (last refresh: \(lastRefresh.formatted(.relative(presentation: .named))))")
-        }
-        
-        return isStale
+        return false
     }
     
     private var masterRefreshButton: some View {
-        Button {
-            Task { await refreshCurrentProvider(force: true) }
+        Menu {
+            Button {
+                Task { await refreshCurrentProvider(force: true) }
+            } label: {
+                Label("Refresh Data", systemImage: "arrow.clockwise")
+            }
+            .disabled(isAnyRefreshing)
+            
+            Divider()
+            
+            Button {
+                printDiagnostics()
+            } label: {
+                Label("Print Diagnostics", systemImage: "ladybug")
+            }
+            
+            Button {
+                Task { await testProviderDirectly() }
+            } label: {
+                Label("Test Provider", systemImage: "testtube.2")
+            }
         } label: {
             Group {
                 if isAnyRefreshing {
                     ProgressView().scaleEffect(0.8)
                 } else {
-                    Image(systemName: "arrow.clockwise").font(.title3)
+                    Image(systemName: "ellipsis.circle")
+                        .font(.title3)
                 }
             }
             .background(.regularMaterial)
@@ -673,8 +766,99 @@ struct EnhancedAIInsightsTab: View {
             .glassEffect(.regular.interactive(), in: .circle)
         }
         .buttonStyle(.plain)
-        .disabled(isAnyRefreshing)
-        .accessibilityLabel("Refresh AI Data")
+        .accessibilityLabel("AI Data Actions")
+    }
+    
+    // MARK: - Diagnostic Functions
+    
+    private func printDiagnostics() {
+        print("\n" + String(repeating: "=", count: 60))
+        print("🔍 AI INSIGHTS TAB DIAGNOSTICS")
+        print(String(repeating: "=", count: 60))
+        
+        // Portfolio State
+        print("\n📊 PORTFOLIO STATE:")
+        print("   Items count: \(portfolioManager.items.count)")
+        print("   Symbols: \(portfolioManager.items.map { $0.symbol })")
+        print("   Total value: $\(String(format: "%.2f", portfolioManager.totalCurrentValue))")
+        
+        // Provider State
+        print("\n🤖 PROVIDER STATE:")
+        print("   Available providers: \(availableProviders.map { $0.displayName })")
+        print("   Selected provider: \(selectedProvider?.displayName ?? "None")")
+        print("   DeepSeek key valid: \(settingsManager.isDeepSeekKeyValid)")
+        
+        // Data State
+        print("\n💾 DATA STATE:")
+        if let provider = selectedProvider {
+            print("   Summary exists: \(providerTodaySummaries[provider] != nil)")
+            print("   Stock insights count: \(providerStockInsights[provider]?.count ?? 0)")
+            print("   Marketing briefing exists: \(providerMarketingBriefings[provider] != nil)")
+            print("   Last refresh: \(providerLastRefreshTimes[provider]?.formatted() ?? "Never")")
+            
+            if let summary = providerTodaySummaries[provider] {
+                print("   Summary confidence: \(Int(summary.confidenceProfitScore))")
+                print("   Summary risk: \(Int(summary.marketRisk))")
+            }
+            
+            if let insights = providerStockInsights[provider] {
+                for (symbol, insight) in insights {
+                    print("   \(symbol): AI Score=\(Int(insight.aiMarketSignalScore))")
+                }
+            }
+        } else {
+            print("   No provider selected - no data available")
+        }
+        
+        // Loading State
+        print("\n⏳ LOADING STATE:")
+        print("   View visible: \(isViewVisible)")
+        print("   Has initially loaded: \(hasInitiallyLoaded)")
+        print("   AI service loading: \(aiService.isLoading)")
+        print("   Is any refreshing: \(isAnyRefreshing)")
+        
+        print("\n" + String(repeating: "=", count: 60) + "\n")
+    }
+    
+    private func testProviderDirectly() async {
+        guard let provider = selectedProvider else {
+            print("❌ No provider selected")
+            return
+        }
+        
+        print("\n🧪 TESTING PROVIDER: \(provider.displayName)")
+        print(String(repeating: "-", count: 60))
+        
+        let symbols = getPortfolioSymbols()
+        guard !symbols.isEmpty else {
+            print("❌ No symbols in portfolio")
+            return
+        }
+        
+        print("📊 Testing with symbols: \(symbols)")
+        
+        // Test AI summary generation
+        print("\n1️⃣ Testing AI Summary...")
+        await generateAISummary(for: provider, symbols: symbols)
+        
+        if providerTodaySummaries[provider] != nil {
+            print("   ✅ Summary generated successfully")
+        } else {
+            print("   ❌ Summary generation failed")
+        }
+        
+        // Test stock insights
+        print("\n2️⃣ Testing Stock Insights...")
+        await generateStockInsights(for: provider, symbols: symbols)
+        
+        let insightCount = providerStockInsights[provider]?.count ?? 0
+        if insightCount > 0 {
+            print("   ✅ Generated \(insightCount) insights")
+        } else {
+            print("   ❌ Stock insights generation failed")
+        }
+        
+        print("\n" + String(repeating: "-", count: 60) + "\n")
     }
     
     private var isAnyRefreshing: Bool {
@@ -686,7 +870,9 @@ struct EnhancedAIInsightsTab: View {
     
     private func generateAIInsights(for provider: AIProvider) async {
         let symbols = getPortfolioSymbols()
+        print("🚀 [Generating Insights] Portfolio symbols: \(symbols)")
         guard !symbols.isEmpty else {
+            print("⚠️ [Generating Insights] No symbols found in portfolio")
             providerSummaries[provider] = "Add stocks to your portfolio to generate AI insights."
             providerTodaySummaries[provider] = nil
             providerStockInsights[provider] = [:]
@@ -705,143 +891,169 @@ struct EnhancedAIInsightsTab: View {
         
         providerLoadingStates[provider] = false
         providerLastRefreshTimes[provider] = Date()
+        saveInsights(for: provider, symbols: symbols)
         summaryLastUpdate = Date()
         stockInsightsLastUpdate = Date()
         
         print("✅ [Generating Insights] Completed for \(provider.displayName)")
+        print("✅ [Generating Insights] Summary stored: \(providerTodaySummaries[provider] != nil)")
+        print("✅ [Generating Insights] Stock insights count: \(providerStockInsights[provider]?.count ?? 0)")
+        print("✅ [Generating Insights] Marketing briefing stored: \(providerMarketingBriefings[provider] != nil)")
     }
     
     private func generateAISummary(for provider: AIProvider, symbols: [String]) async {
+        print("🔵 [Generate Summary] Starting for \(provider.displayName) with symbols: \(symbols)")
         do {
-            let stocks = symbols.map { DeepSeekManager.Stock(symbol: $0, currentPrice: 150, previousClose: 148, quantity: 1) }
-            let analysis = try await DeepSeekManager.shared.generatePortfolioAnalysis(for: stocks)
-            
-            let confidencePercent = analysis.confidenceScore * 100
-            let riskPercent: Double
-            switch analysis.riskLevel.lowercased() {
-            case "low": riskPercent = 20
-            case "medium": riskPercent = 50
-            case "high": riskPercent = 80
-            default: riskPercent = 50
+            switch provider {
+            case .deepSeek:
+                print("🔵 [Generate Summary] Using DeepSeek path")
+                let stocks = symbols.map { DeepSeekManager.Stock(symbol: $0, currentPrice: 150, previousClose: 148, quantity: 1) }
+                let analysis = try await DeepSeekManager.shared.generatePortfolioAnalysis(for: stocks)
+                print("✅ [Generate Summary] DeepSeek analysis received: confidence=\(analysis.confidenceScore), risk=\(analysis.riskLevel)")
+                let confidencePercent = analysis.confidenceScore * 100
+                let riskPercent: Double
+                switch analysis.riskLevel.lowercased() {
+                case "low": riskPercent = 20
+                case "medium": riskPercent = 50
+                case "high": riskPercent = 80
+                default: riskPercent = 50
+                }
+                let providerSummary = TodayAISummary(
+                    confidenceProfitScore: confidencePercent,
+                    marketRisk: riskPercent,
+                    timestamp: Date()
+                )
+                providerTodaySummaries[provider] = providerSummary
+                let summaryText = """
+                **AI Analysis considers current market conditions, diversification, and risk factors.
+                """
+                providerSummaries[provider] = summaryText
+                print("✅ [Generate Summary] DeepSeek summary stored successfully")
+            default:
+                print("🔵 [Generate Summary] Using MultiProviderAIService path")
+                // For non-DeepSeek providers, fall back to MultiProviderAIService portfolio insights so the result changes per provider
+                let aiStocks = symbols.map { symbol in
+                    Models.AIStock(symbol: symbol, price: 150, change: 2, changePercent: 1.3)
+                }
+                let portfolioInsights = try await aiService.generatePortfolioInsights(for: aiStocks, using: provider)
+                print("🔵 [Generate Summary] Received insights from MultiProviderAIService")
+                if let portfolioInsights = portfolioInsights {
+                    print("✅ [Generate Summary] Found insights for \(provider.displayName)")
+                    // Map generic portfolio insights into TodayAISummary heuristically
+                    let confidencePercent = max(0, min(100, portfolioInsights.confidenceScore))
+                    let riskPercent: Double
+                    switch portfolioInsights.riskLevel.lowercased() {
+                    case "low": riskPercent = 20
+                    case "medium": riskPercent = 50
+                    case "high": riskPercent = 80
+                    default: riskPercent = 50
+                    }
+                    providerTodaySummaries[provider] = TodayAISummary(
+                        confidenceProfitScore: confidencePercent,
+                        marketRisk: riskPercent,
+                        timestamp: portfolioInsights.timestamp
+                    )
+                    providerSummaries[provider] = portfolioInsights.summary
+                    print("✅ [Generate Summary] Stored insights for \(provider.displayName)")
+                } else {
+                    print("⚠️ [Generate Summary] No insights found for \(provider.displayName)")
+                    providerTodaySummaries[provider] = nil
+                    providerSummaries[provider] = "**Analysis Unavailable** for this provider."
+                }
             }
-            let providerSummary = TodayAISummary(
-                confidenceProfitScore: confidencePercent,
-                marketRisk: riskPercent,
-                timestamp: Date()
-            )
-            providerTodaySummaries[provider] = providerSummary
-            
-            let summaryText = """
-            **AI Analysis considers current market conditions, diversification, and risk factors.
-            """
-            providerSummaries[provider] = summaryText
         } catch {
+            print("❌ [Generate Summary] Error for \(provider.displayName): \(error.localizedDescription)")
             providerTodaySummaries[provider] = nil
             providerSummaries[provider] = "**Analysis Failed:**\n\(error.localizedDescription)"
         }
     }
     
     private func generateStockInsights(for provider: AIProvider, symbols: [String]) async {
+        // Build a quick lookup for real per-stock data so each symbol uses its own context
+        let stockContext: [String: (current: Double, previous: Double)] = portfolioManager.items.reduce(into: [:]) { dict, item in
+            if let cur = item.currentPrice, let prev = item.previousClose { dict[item.symbol] = (cur, prev) }
+        }
+        
+        print("📊 [Stock Insights] Generating for \(symbols.count) symbols via \(provider.displayName)")
+        print("📊 [Stock Insights] Stock context available for: \(stockContext.keys.sorted())")
+        
         var insights: [String: AIStockInsight] = [:]
         await withTaskGroup(of: (String, AIStockInsight?).self) { group in
             for symbol in symbols {
                 group.addTask {
                     do {
-                        let stock = await DeepSeekManager.Stock(symbol: symbol, currentPrice: 150, previousClose: 148, quantity: 1)
-                        let prediction = try await DeepSeekManager.shared.generateStockPrediction(for: stock, historicalData: [])
+                        // Get price context or use fallback values
+                        let (currentPrice, previousClose): (Double, Double)
+                        if let context = stockContext[symbol] {
+                            currentPrice = context.current
+                            previousClose = context.previous
+                            print("🔄 [Stock Insights] Requesting prediction for \(symbol) with real prices: $\(currentPrice)")
+                        } else {
+                            // Fallback to default values if no context available
+                            currentPrice = 100.0
+                            previousClose = 99.0
+                            print("⚠️ [Stock Insights] Using fallback prices for \(symbol)")
+                        }
                         
-                        print("🔍 [\(symbol)] Raw AI prediction values:")
-                        print("   - confidence: \(prediction.confidence)")
-                        print("   - profitLikelihood: \(prediction.profitLikelihood ?? -1)")
-                        print("   - gainPotential: \(prediction.gainPotential ?? -1)")
-                        print("   - upsideChance: \(prediction.upsideChance ?? -1)")
-                        
-                        // Helper function to normalize values to 0-100 range
-                        func normalizeToPercentage(_ value: Double) -> Double {
-                            // If value is already in percentage range (0-100), use it
-                            if value >= 0 && value <= 100 {
-                                return value
-                            }
-                            // If value is in decimal range (0-1), convert to percentage
-                            else if value >= 0 && value <= 1 {
-                                return value * 100
-                            }
-                            // If value is out of range, clamp it
-                            else {
+                        // Call the version with price context
+                        if let enhanced = try await aiService.generateStockPrediction(
+                            for: symbol, 
+                            using: provider, 
+                            currentPrice: currentPrice, 
+                            previousClose: previousClose, 
+                            quantity: 1.0
+                        ) {
+                            print("✅ [Stock Insights] Received prediction for \(symbol)")
+                            // Normalize to 0-100 range
+                            func normalize(_ value: Double) -> Double {
+                                if value >= 0 && value <= 1 { return value * 100 }
                                 return min(max(value, 0), 100)
                             }
-                        }
-                        
-                        // Confidence typically comes as 0-1 from AI models
-                        let confidenceScore = normalizeToPercentage(prediction.confidence)
-                        
-                        // Profit likelihood - normalize it
-                        let profitLikelihood: Double
-                        if let pl = prediction.profitLikelihood {
-                            profitLikelihood = normalizeToPercentage(pl)
+                            let confidenceScore = normalize(enhanced.marketSignal.profitConfidenceScore)
+                            let profitLikelihood = normalize(enhanced.marketSignal.todaysProfitLikelihood)
+                            let gainPotential = normalize(enhanced.marketSignal.forecastedGainPotential)
+                            let upsideChance = normalize(enhanced.marketSignal.projectedUpsideChance)
+                            let aiMarketSignalScore = (profitLikelihood * 0.35) + (gainPotential * 0.25) + (confidenceScore * 0.25) + (upsideChance * 0.15)
+                            let finalInsight = AIStockInsight(
+                                symbol: symbol,
+                                aiMarketSignalScore: aiMarketSignalScore,
+                                profitLikelihood: profitLikelihood,
+                                gainPotential: gainPotential,
+                                confidenceScore: confidenceScore,
+                                upsideChance: upsideChance,
+                                timestamp: enhanced.timestamp
+                            )
+                            return (symbol, finalInsight)
                         } else {
-                            profitLikelihood = confidenceScore
+                            return (symbol, nil)
                         }
-                        
-                        // Gain potential - this might be a raw percentage change
-                        let gainPotential: Double
-                        if let gp = prediction.gainPotential {
-                            gainPotential = normalizeToPercentage(gp)
-                        } else {
-                            // predictedChange is usually a small decimal like 0.025 (2.5%)
-                            let rawChange = abs(prediction.predictedChange)
-                            gainPotential = rawChange > 1 ? min(rawChange, 100) : (rawChange * 100)
-                        }
-                        
-                        // Upside chance - normalize it
-                        let upsideChance: Double
-                        if let uc = prediction.upsideChance {
-                            upsideChance = normalizeToPercentage(uc)
-                        } else {
-                            upsideChance = prediction.prediction == .up ? confidenceScore : 50.0
-                        }
-                        
-                        print("🔍 [\(symbol)] Normalized values:")
-                        print("   - confidenceScore: \(confidenceScore)")
-                        print("   - profitLikelihood: \(profitLikelihood)")
-                        print("   - gainPotential: \(gainPotential)")
-                        print("   - upsideChance: \(upsideChance)")
-                        
-                        // Calculate AI Market Signal Score (weighted average, result should be 0-100)
-                        let aiMarketSignalScore = (profitLikelihood * 0.35) + (gainPotential * 0.25) + (confidenceScore * 0.25) + (upsideChance * 0.15)
-                        
-                        print("🔍 [\(symbol)] AI Market Signal Score: \(aiMarketSignalScore)")
-                        
-                        let finalInsight = AIStockInsight(
-                            symbol: symbol,
-                            aiMarketSignalScore: aiMarketSignalScore,
-                            profitLikelihood: profitLikelihood,
-                            gainPotential: gainPotential,
-                            confidenceScore: confidenceScore,
-                            upsideChance: upsideChance,
-                            timestamp: Date()
-                        )
-                        
-                        return (symbol, finalInsight)
                     } catch {
-                        print("❌ Failed to generate insight for \(symbol): \(error)")
+                        print("❌ Failed to generate insight for \(symbol) via \(await provider.displayName): \(error)")
                         return (symbol, nil)
                     }
                 }
             }
             for await (symbol, insight) in group {
-                if let insight { insights[symbol] = insight }
+                if let insight { 
+                    insights[symbol] = insight
+                    print("✅ [Stock Insights] Added insight for \(symbol)")
+                } else {
+                    print("⚠️ [Stock Insights] No insight generated for \(symbol)")
+                }
             }
         }
+        print("📊 [Stock Insights] Completed: \(insights.count) insights generated out of \(symbols.count) symbols")
         providerStockInsights[provider] = insights
     }
     
     private func generateMarketingBriefing(for provider: AIProvider, symbols: [String]) async {
         do {
-            let stocks = symbols.map { DeepSeekManager.Stock(symbol: $0, currentPrice: 150, previousClose: 148, quantity: 1) }
             let customPrompt = settingsManager.analyzeMyInvestmentPrompt
-            let briefing = try await DeepSeekManager.shared.generateMarketingBriefing(for: stocks, customPrompt: customPrompt)
-            providerMarketingBriefings[provider] = briefing
+            if let briefing = try await aiService.generateMarketingBriefing(for: symbols, using: provider, customPrompt: customPrompt) {
+                providerMarketingBriefings[provider] = briefing
+            } else {
+                providerMarketingBriefings[provider] = nil
+            }
         } catch {
             print("❌ Failed to generate marketing briefing for \(provider.displayName): \(error)")
             providerMarketingBriefings[provider] = nil
@@ -859,9 +1071,7 @@ struct EnhancedAIInsightsTab: View {
     }
     
     private func getPortfolioSymbols() -> [String] {
-        let dataManagerSymbols = dataManager.portfolio.map(\.symbol)
-        let unifiedSymbols = portfolioManager.items.map(\.symbol)
-        return Array(Set(dataManagerSymbols + unifiedSymbols)).filter { !$0.isEmpty }
+        return portfolioManager.items.map(\.symbol).filter { !$0.isEmpty }
     }
     
     private func confidenceColor(_ score: Double) -> Color {
@@ -947,7 +1157,7 @@ struct MetricExplanationSheet: View {
 
 // MARK: - Data Models
 
-struct TodayAISummary {
+struct TodayAISummary: Codable {
     let confidenceProfitScore: Double
     let marketRisk: Double
     let timestamp: Date
@@ -955,7 +1165,7 @@ struct TodayAISummary {
     var riskTrend: TrendDirection = .neutral
 }
 
-struct AIStockInsight {
+struct AIStockInsight: Codable {
     let symbol: String
     let aiMarketSignalScore: Double
     let profitLikelihood: Double
@@ -965,7 +1175,7 @@ struct AIStockInsight {
     let timestamp: Date
 }
 
-enum TrendDirection: CaseIterable {
+enum TrendDirection: String, CaseIterable, Codable {
     case up, neutral, down
     var icon: String {
         switch self {
@@ -982,3 +1192,4 @@ enum TrendDirection: CaseIterable {
         }
     }
 }
+

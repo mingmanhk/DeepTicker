@@ -103,11 +103,8 @@ class DataManager: ObservableObject {
             // Use UnifiedPortfolioManager for price refresh
             await portfolioManager.refreshAllPrices()
             
-            // Step 2: Refresh AI predictions
-            try await refreshPredictions()
-            
-            // Step 3: Update portfolio analysis
-            try await refreshPortfolioAnalysis()
+            // Steps 2 and 3: AI predictions and portfolio analysis, only when the cost policy allows
+            try await refreshAIIfDue()
             
             // Step 4: Cache everything
             saveToCache()
@@ -139,18 +136,9 @@ class DataManager: ObservableObject {
             // Fast price refresh first
             await portfolioManager.refreshAllPrices()
             
-            // Only refresh predictions for stocks that don't have recent data
-            let symbolsNeedingRefresh = portfolio.compactMap { stock in
-                let hasRecentPrediction = predictions[stock.symbol] != nil
-                return hasRecentPrediction ? nil : stock.symbol
-            }
-            
-            if !symbolsNeedingRefresh.isEmpty {
-                try await refreshPredictions(for: symbolsNeedingRefresh)
-            }
-            
-            // Always update portfolio analysis since composition changed
-            try await refreshPortfolioAnalysis()
+            // New holdings have never been analysed, so the policy treats them as due;
+            // the rest reuse their saved result.
+            try await refreshAIIfDue()
             
             saveToCache()
             lastUpdateTime = Date()
@@ -188,21 +176,69 @@ class DataManager: ObservableObject {
     
     // MARK: - Private Refresh Methods
     
-    private func refreshQuotes(for symbols: [String]? = nil) async {
-        // Quotes are now handled by UnifiedPortfolioManager
-        // This method kept for compatibility
+    /// Runs the paid AI requests only for what the cost policy says is due.
+    ///
+    /// Price refreshes used to trigger one AI request per holding plus one for the
+    /// portfolio every time. Prices are free to refresh often; AI analysis is billed
+    /// to the user's key and barely changes within a day.
+    private func refreshAIIfDue() async throws {
+        let symbols = portfolio.map { $0.symbol }
+        guard !symbols.isEmpty,
+              SecureConfigurationManager.shared.isAPIKeyValid(for: .deepSeek) else { return }
+
+        let policy = AICostPolicy.shared
+        let dueSymbols = symbols.filter { policy.isDue("prediction.\($0)") }
+        policy.recordAvoided(calls: symbols.count - dueSymbols.count)
+
+        var firstError: Error?
+        if !dueSymbols.isEmpty {
+            do {
+                try await refreshPredictions(for: dueSymbols)
+            } catch {
+                firstError = error
+            }
+            // Only successful results count as "run"; a failed symbol is retried next time.
+            for symbol in dueSymbols where predictions[symbol] != nil {
+                policy.recordRun("prediction.\(symbol)")
+            }
+        }
+
+        let analysisKey = "analysis." + AICostPolicy.signature(symbols: symbols)
+        if policy.isDue(analysisKey) {
+            try await refreshPortfolioAnalysis()
+            policy.recordRun(analysisKey)
+        } else {
+            policy.recordAvoided()
+        }
+
+        if let firstError { throw firstError }
     }
     
     private func refreshPredictions(for symbols: [String]? = nil) async throws {
         let symbolsToRefresh = symbols ?? portfolio.map { $0.symbol }
         var firstError: Error?
         
+        // Capture necessary stock data for the concurrent tasks
+        // Map: Symbol -> (CurrentPrice, PreviousClose, Quantity)
+        let stockDataMap = Dictionary(uniqueKeysWithValues: portfolio.map {
+            ($0.symbol, ($0.currentPrice, $0.previousClose, $0.quantity))
+        })
+        
         await withTaskGroup(of: (String, Result<AIInsight?, Error>).self) { group in
             for symbol in symbolsToRefresh {
+                // Get data for this symbol, default to 0 if not found (though it should be found if it's in portfolio)
+                let stockInfo = stockDataMap[symbol] ?? (0.0, 0.0, 0.0)
+                
                 group.addTask { [weak self] in
                     do {
                         // Use the first available AI provider (DeepSeek as default)
-                        let enhancedInsight = try await self?.aiService.generateStockPrediction(for: symbol, using: .deepSeek)
+                        let enhancedInsight = try await self?.aiService.generateStockPrediction(
+                            for: symbol,
+                            using: .deepSeek,
+                            currentPrice: stockInfo.0,
+                            previousClose: stockInfo.1,
+                            quantity: stockInfo.2
+                        )
                         
                         let insight: AIInsight?
                         if let enhancedInsight = enhancedInsight {
@@ -241,28 +277,32 @@ class DataManager: ObservableObject {
     private func refreshPortfolioAnalysis() async throws {
         // Convert portfolio to AIStock format for the AI service
         let aiStocks = portfolio.map { stock in
-            AIStock(
+            Models.AIStock(
                 symbol: stock.symbol,
-                name: stock.symbol, // We don't have name in PortfolioStock, so use symbol
+                // Name removed as it's not in the init
                 price: stock.currentPrice,
                 change: stock.currentPrice - stock.previousClose,
-                changePercent: ((stock.currentPrice - stock.previousClose) / stock.previousClose) * 100
+                changePercent: stock.previousClose != 0 ? ((stock.currentPrice - stock.previousClose) / stock.previousClose) * 100 : 0
             )
         }
         
-        // Generate insights using the AI service
-        let insights = await aiService.generateMultiProviderInsights(for: aiStocks)
+        // Generate insights using the AI service (DeepSeek default)
+        // Fixed: Use generatePortfolioInsights instead of generateMultiProviderInsights
+        let insight = try await aiService.generatePortfolioInsights(
+            for: aiStocks,
+            using: .deepSeek
+        )
         
         // Check for errors from the AI service
-        if let errorMessage = aiService.errorMessage {
-            throw DataManagerError.portfolioAnalysisFailed(errorMessage)
+        if let lastError = aiService.lastError {
+            throw DataManagerError.portfolioAnalysisFailed(lastError.localizedDescription)
         }
         
-        // Use the first available insight for portfolio analysis
-        if let firstInsight = insights.values.first {
+        // Update portfolio analysis if insight was generated
+        if let insight = insight {
             portfolioAnalysis = PortfolioAnalysis(
-                confidenceScore: firstInsight.confidenceScore,
-                riskLevel: firstInsight.riskLevel
+                confidenceScore: insight.confidenceScore,
+                riskLevel: insight.riskLevel
             )
         }
     }
@@ -292,19 +332,7 @@ class DataManager: ObservableObject {
 
 // MARK: - Supporting Types
 
-struct AIInsight: Codable, Identifiable {
-    let id = UUID()
-    let profitLikelihood: Double?
-    let forecastedGain: Double?
-    let confidence: Double?
-    let upside: Double?
-    let factors: [String]
-    let expectedReturn: Double?
-    
-    enum CodingKeys: CodingKey {
-        case profitLikelihood, forecastedGain, confidence, upside, factors, expectedReturn
-    }
-}
+// Note: AIInsight is now defined in PortfolioAnalysis.swift (shared models)
 
 // Simple cache store implementation
 class CacheStore {
@@ -355,7 +383,7 @@ class NotificationService {
 
 // MARK: - Type Conversion Extensions
 
-extension EnhancedAIInsight {
+extension Models.EnhancedAIInsight {
     func toAIInsight() -> AIInsight {
         return AIInsight(
             profitLikelihood: marketSignal.todaysProfitLikelihood,

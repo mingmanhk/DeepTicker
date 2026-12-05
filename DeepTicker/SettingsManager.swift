@@ -236,7 +236,9 @@ class SettingsManager: ObservableObject {
     private static func loadAPIKeyWithDefaults(forKey keychainKey: String, configKey: String) -> String {
         // First try to load from keychain
         let keychainValue = loadAPIKey(forKey: keychainKey)
+#if DEBUG
         print("🔑 Loading API key for \(configKey): Keychain value = \(keychainValue.isEmpty ? "EMPTY" : "***\(keychainValue.suffix(4))")")
+#endif
         
         if !keychainValue.isEmpty {
             return keychainValue
@@ -244,12 +246,16 @@ class SettingsManager: ObservableObject {
         
         // Fall back to default from Secrets.plist
         let defaultValue = loadFromSecretsPlist(key: configKey)
+#if DEBUG
         print("🔑 Secrets.plist default for \(configKey) = \(defaultValue.isEmpty ? "EMPTY" : "***\(defaultValue.suffix(4))")")
+#endif
         
         // If we have a default value, save it to keychain for future use
         if !defaultValue.isEmpty {
             saveAPIKey(defaultValue, forKey: keychainKey)
+#if DEBUG
             print("🔑 Saved default value to keychain for \(configKey)")
+#endif
         }
         
         return defaultValue
